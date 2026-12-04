@@ -8,7 +8,7 @@
 | Platform | Microsoft Defender XDR — advanced hunting / custom detection |
 | Telemetry | `EntraIdSignInEvents` (Entra ID P1/P2) |
 | Purpose of this document | Identify how DR-02 fails, and define companions that cover each gap |
-| Review date | ⟨YYYY-MM-DD⟩ |
+| Review date | ⟨2026-12-04⟩ |
 | Analyst | Vincent Chinedu |
 
 > [!NOTE]
