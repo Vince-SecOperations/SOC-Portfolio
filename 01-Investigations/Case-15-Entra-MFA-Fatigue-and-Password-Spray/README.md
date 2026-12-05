@@ -203,3 +203,33 @@ Session revocation is low-risk and reversible — a candidate for automation. Di
 - [ ] Evidence uploaded
 - [ ] Video published
 - [ ] Short and LinkedIn post published
+
+
+## Detection Coverage (ATT&CK)
+
+Coverage for this case is tracked as an ATT&CK Navigator layer, scored by detection
+maturity rather than binary coverage.
+
+**[View the live coverage layer →](https://mitre-attack.github.io/attack-navigator/#layerURL=https%3A%2F%2Fraw.githubusercontent.com%2FVince-SecOperations%2FSOC-Portfolio%2Fmain%2F01-Investigations%2FCase-15-Entra-MFA-Fatigue-and-Password-Spray%2Fattack%2Fcase-15-coverage-layer.json)**
+· [layer JSON](attack/case-15-coverage-layer.json)
+
+| Score | Meaning |
+|---|---|
+| 0 | No visibility |
+| 1 | Visibility only — hunting possible, no alert |
+| 2 | Rule written, not validated |
+| 3 | Validated against live data |
+| 4 | Validated and evasion-reviewed |
+
+| Technique | Rule | Score |
+|---|---|---|
+| T1621 — MFA Request Generation | DR-02 | 4 |
+| T1078.004 — Valid Accounts: Cloud | DR-02 | 3 |
+| T1110.003 — Password Spray | DR-01 | 2 |
+| T1098.005 — Device Registration | DR-03 | 2 |
+| T1556.006 — Modify Auth Process: MFA | DR-03 | 2 |
+| T1098.003 — Additional Cloud Roles | DR-03 | 2 |
+
+Scoring is scoped to cloud identity attack techniques. Scores reflect validation
+status, not rule count — a written rule that has never fired against live data is
+not coverage.
