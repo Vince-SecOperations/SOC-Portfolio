@@ -1,0 +1,224 @@
+{
+	"name": "Case 15 — Entra MFA Fatigue: Detection Coverage",
+	"versions": {
+		"attack": "20",
+		"navigator": "5.3.2",
+		"layer": "4.5"
+	},
+	"domain": "enterprise-attack",
+	"description": "Coverage for cloud identity attack detections DR-01–DR-03. Score 0 = no visibility, 1 = visibility only, 2 = rule written, 3 = validated, 4 = validated and evasion-reviewed.",
+	"filters": {
+		"platforms": [
+			"Windows",
+			"IaaS",
+			"Linux",
+			"macOS",
+			"SaaS",
+			"ESXi",
+			"Network Devices",
+			"PRE",
+			"Containers",
+			"Office Suite",
+			"Identity Provider"
+		]
+	},
+	"sorting": 0,
+	"layout": {
+		"layout": "side",
+		"aggregateFunction": "average",
+		"showID": true,
+		"showName": true,
+		"showAggregateScores": false,
+		"countUnscored": false,
+		"expandedSubtechniques": "none"
+	},
+	"hideDisabled": false,
+	"techniques": [
+		{
+			"techniqueID": "T1621",
+			"tactic": "credential-access",
+			"score": 4,
+			"color": "",
+			"comment": "DR-02 — validated on live lab data. Evasion surface reviewed across all six seams; companion rules DR-02a–DR-02d documented.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1078.004",
+			"tactic": "initial-access",
+			"score": 3,
+			"color": "",
+			"comment": "DR-02 — anomalous successful sign-in following MFA pressure, baseline-relative. Validated on live lab data.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1078.004",
+			"tactic": "persistence",
+			"score": 3,
+			"color": "",
+			"comment": "DR-02 — anomalous successful sign-in following MFA pressure, baseline-relative. Validated on live lab data.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1078.004",
+			"tactic": "privilege-escalation",
+			"score": 3,
+			"color": "",
+			"comment": "DR-02 — anomalous successful sign-in following MFA pressure, baseline-relative. Validated on live lab data.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1078.004",
+			"tactic": "stealth",
+			"score": 3,
+			"color": "",
+			"comment": "DR-02 — anomalous successful sign-in following MFA pressure, baseline-relative. Validated on live lab data.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1110.003",
+			"tactic": "credential-access",
+			"score": 2,
+			"color": "",
+			"comment": "DR-01 — written for tenant-wide spray coverage. Not triggered by this intrusion (credential-first, no spray); validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1098.005",
+			"tactic": "persistence",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — attacker-registered device / MFA method after takeover. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1098.005",
+			"tactic": "privilege-escalation",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — attacker-registered device / MFA method after takeover. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1556.006",
+			"tactic": "credential-access",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — change to the account's MFA registration. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1556.006",
+			"tactic": "persistence",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — change to the account's MFA registration. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1556.006",
+			"tactic": "defense-impairment",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — change to the account's MFA registration. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1098.003",
+			"tactic": "persistence",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — additional cloud role granted, or password reset of another account by the compromised admin. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1098.003",
+			"tactic": "privilege-escalation",
+			"score": 2,
+			"color": "",
+			"comment": "DR-03 — additional cloud role granted, or password reset of another account by the compromised admin. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		}
+	],
+	"gradient": {
+		"colors": [
+			"#ff6666ff",
+			"#ffe766ff",
+			"#8ec843ff"
+		],
+		"minValue": 0,
+		"maxValue": 4
+	},
+	"legendItems": [
+		{
+			"label": "4 — validated and evasion-reviewed",
+			"color": "#8ec843ff"
+		},
+		{
+			"label": "3 — validated on live data",
+			"color": "#b8d44bff"
+		},
+		{
+			"label": "2 — rule written, not validated",
+			"color": "#ffe766ff"
+		},
+		{
+			"label": "1 — visibility only, no alert",
+			"color": "#ffa666ff"
+		},
+		{
+			"label": "0 — no visibility",
+			"color": "#ff6666ff"
+		}
+	],
+	"metadata": [],
+	"links": [
+		{
+			"label": "Case 15 — detections and runbook",
+			"url": "https://github.com/Vince-SecOperations/SOC-Portfolio/tree/main/01-Investigations/Case-15-Entra-MFA-Fatigue-and-Password-Spray"
+		}
+	],
+	"showTacticRowBackground": false,
+	"tacticRowBackground": "#dddddd",
+	"selectTechniquesAcrossTactics": true,
+	"selectSubtechniquesWithParent": false,
+	"selectVisibleTechniques": false
+}
