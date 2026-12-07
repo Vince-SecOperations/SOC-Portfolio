@@ -1,0 +1,158 @@
+{
+	"name": "Case 16 â€” Cloud Data Extortion: Detection Coverage",
+	"versions": {
+		"attack": "20",
+		"navigator": "5.3.2",
+		"layer": "4.5"
+	},
+	"domain": "enterprise-attack",
+	"description": "Coverage for Case 16 identity-led cloud data-extortion detections DR-04 (bulk download) and DR-05 (device-code initial access). Score 0 = no visibility, 1 = visibility only, 2 = rule written, 3 = validated, 4 = validated and evasion-reviewed. Pre-validation snapshot â€” simulation pending; no technique is validated yet.",
+	"filters": {
+		"platforms": [
+			"Windows",
+			"IaaS",
+			"Linux",
+			"macOS",
+			"SaaS",
+			"ESXi",
+			"Network Devices",
+			"PRE",
+			"Containers",
+			"Office Suite",
+			"Identity Provider"
+		]
+	},
+	"sorting": 0,
+	"layout": {
+		"layout": "side",
+		"aggregateFunction": "average",
+		"showID": true,
+		"showName": true,
+		"showAggregateScores": false,
+		"countUnscored": false,
+		"expandedSubtechniques": "none"
+	},
+	"hideDisabled": false,
+	"techniques": [
+		{
+			"techniqueID": "T1566",
+			"tactic": "initial-access",
+			"score": 2,
+			"color": "",
+			"comment": "DR-05 â€” anomalous device-code-flow sign-in (device-code phishing). Draft; device-code field must be confirmed on live data (may move to Sentinel SigninLogs). Validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1528",
+			"tactic": "credential-access",
+			"score": 2,
+			"color": "",
+			"comment": "DR-05 â€” token theft via device-code flow. Detected as the anomalous device-code sign-in that yields the token. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1078.004",
+			"tactic": "defense-evasion",
+			"score": 2,
+			"color": "",
+			"comment": "Stolen-token cloud account â€” no password, survives password reset. Caught by correlation (DR-05 sign-in + DR-04 activity from a new source). Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1078.004",
+			"tactic": "persistence",
+			"score": 2,
+			"color": "",
+			"comment": "Stolen-token cloud account reused across sessions. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1530",
+			"tactic": "collection",
+			"score": 2,
+			"color": "",
+			"comment": "DR-04 â€” bulk download from OneDrive/SharePoint by a source new to the identity's 30-day baseline (/24), count OR volume. Primary detection. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1567",
+			"tactic": "exfiltration",
+			"score": 2,
+			"color": "",
+			"comment": "DR-04 â€” cloud-to-cloud exfiltration; same event as the bulk download in a pure SaaS case. Firewall-blind by design. Written; validation outstanding.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1657",
+			"tactic": "impact",
+			"score": 0,
+			"color": "",
+			"comment": "Financial theft / extortion. Business and IR-process outcome, not a telemetry detection â€” no log signal. Deliberately NOT T1486: this scenario is encryptionless extortion, nothing is encrypted.",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		}
+	],
+	"gradient": {
+		"colors": [
+			"#ff6666ff",
+			"#ffe766ff",
+			"#8ec843ff"
+		],
+		"minValue": 0,
+		"maxValue": 4
+	},
+	"legendItems": [
+		{
+			"label": "4 â€” validated and evasion-reviewed",
+			"color": "#8ec843ff"
+		},
+		{
+			"label": "3 â€” validated on live data",
+			"color": "#b8d44bff"
+		},
+		{
+			"label": "2 â€” rule written, not validated",
+			"color": "#ffe766ff"
+		},
+		{
+			"label": "1 â€” visibility only, no alert",
+			"color": "#ffa666ff"
+		},
+		{
+			"label": "0 â€” no visibility / not a telemetry detection",
+			"color": "#ff6666ff"
+		}
+	],
+	"metadata": [],
+	"links": [
+		{
+			"label": "Case 16 â€” detections, runbook and scenario",
+			"url": "https://github.com/Vince-SecOperations/SOC-Portfolio/tree/main/01-Investigations/Case-16-Identity-Led-Cloud-Data-Extortion"
+		}
+	],
+	"showTacticRowBackground": false,
+	"tacticRowBackground": "#dddddd",
+	"selectTechniquesAcrossTactics": true,
+	"selectSubtechniquesWithParent": false,
+	"selectVisibleTechniques": false
+}
