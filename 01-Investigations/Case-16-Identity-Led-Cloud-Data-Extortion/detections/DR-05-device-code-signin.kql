@@ -1,0 +1,55 @@
+// =====================================================================
+// DR-05 — Anomalous device-code-flow sign-in (companion to DR-04)
+// Case 16 — Identity-Led Cloud Data Extortion
+// ATT&CK: T1566 (Phishing, device-code flow), T1528 (Steal Application Access Token),
+//         T1078.004 (Valid Accounts: Cloud Accounts)
+// Table:  EntraIdSignInEvents  (see FIELD NOTE below)
+// Status: DRAFT — one field must be confirmed against the tenant schema
+// =====================================================================
+//
+// Why this companion exists
+//   DR-04 catches the data theft (the objective). DR-05 catches the INITIAL ACCESS
+//   one step earlier: device-code phishing leaves a signature, because the device-code
+//   flow is rare for ordinary interactive users in most tenants. Scoped to the gap
+//   DR-04 does not cover, so a real intrusion does not raise two overlapping alerts.
+//
+// FIELD NOTE (honest telemetry gate)
+//   The device-code indicator is reliably exposed in Sentinel SigninLogs as
+//   OriginalTransferMethod == "deviceCodeFlow" (and AuthenticationProtocol).
+//   In Defender's EntraIdSignInEvents the equivalent column must be CONFIRMED against
+//   this tenant's live schema before trusting this rule — it may require pivoting to
+//   SigninLogs in Sentinel. Treat the version below as the hypothesis and verify the
+//   column name/values first. This is the same "verify the field before trusting a
+//   null result" discipline as the rest of the portfolio.
+//
+// =====================================================================
+
+let lookback = 30d;
+let window   = 1d;
+// Baseline: which identities have EVER legitimately used device-code flow (most: none)
+let dc_baseline =
+    EntraIdSignInEvents
+    | where Timestamp between (ago(lookback) .. ago(window))
+    | where ErrorCode == 0
+    // CONFIRM the device-code predicate for EntraIdSignInEvents on this tenant:
+    | where AuthenticationProtocol == "deviceCode"            // <-- VERIFY column/value
+    | distinct AccountObjectId;
+EntraIdSignInEvents
+| where Timestamp > ago(window)
+| where ErrorCode == 0
+| where AuthenticationProtocol == "deviceCode"                // <-- VERIFY column/value
+| join kind=leftanti dc_baseline on AccountObjectId           // first-ever device-code use
+| project Timestamp, AccountDisplayName, AccountUpn, IPAddress, Country, UserAgent,
+          Application, AuthenticationProtocol
+| order by Timestamp asc
+
+// Correlation note for the runbook:
+//   A hit here on the SAME identity shortly before a DR-04 hit is the full chain —
+//   device-code initial access -> stolen token -> bulk download. Treat the pair as
+//   one incident, not two alerts.
+//
+// Validation (to complete after simulation)
+//   [ ] Confirm the device-code column/value name in EntraIdSignInEvents (or move to SigninLogs)
+//   [ ] Positive test: the simulated device-code sign-in appears
+//   [ ] Negative test: ordinary interactive sign-ins do NOT appear
+// =====================================================================
