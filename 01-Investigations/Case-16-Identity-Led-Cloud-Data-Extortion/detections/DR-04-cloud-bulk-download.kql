@@ -71,24 +71,25 @@ CloudAppEvents
 | summarize Downloads  = count(),
             TotalMB    = round(sum(SizeBytes) / 1048576.0, 1),
             UAFamilies = make_set(UAFamily),
-            UserAgents = make_set(UserAgent, 5),   // FULL strings, not just family — evidence
-            Countries  = make_set(Country, 5),
-            Apps       = make_set(Application, 5), // OneDrive / SharePoint
-            Files      = make_set(ObjectName, 30), // WHICH files left — the breach manifest
+            UserAgents = make_set(UserAgent, 5),
+            Countries  = make_set(CountryCode, 5),
+            Apps       = make_set(Application, 5),
+            Files      = make_set(ObjectName, 30),
             First      = min(Timestamp), Last = max(Timestamp)
           by AccountObjectId, AccountDisplayName, IPAddress, Net
 | join kind=leftanti known_nets on AccountObjectId, Net         // GATE: new /24
 | where Downloads >= min_files or TotalMB >= min_mb             // floor
 | join kind=leftouter known_ua on AccountObjectId
-| extend NewUA  = array_length(set_difference(UAFamilies, coalesce(KnownUA, dynamic([])))) > 0,
-         ToolUA = set_has_element(UAFamilies, "Tool")
+| extend KnownUA = coalesce(KnownUA, dynamic([]))
+| extend NewUA   = array_length(set_difference(UAFamilies, KnownUA)) > 0
+| extend ToolUA  = array_index_of(UAFamilies, "Tool") >= 0
 | extend Severity = case(ToolUA, "High", NewUA, "Medium", "Low")
 | project First, Last, Severity,
-          AccountDisplayName, AccountObjectId,          // WHO (AccountObjectId = entity map)
-          IPAddress, Net, Countries,                    // WHERE FROM
-          UserAgents, UAFamilies,                       // WITH WHAT client
-          Apps, Downloads, TotalMB,                     // HOW MUCH
-          Files                                         // WHAT left — the breach manifest
+          AccountDisplayName, AccountObjectId,
+          IPAddress, Net, Countries,
+          UserAgents, UAFamilies,
+          Apps, Downloads, TotalMB,
+          Files
 | order by TotalMB desc
 
 // -----------------------------------------------------------------
