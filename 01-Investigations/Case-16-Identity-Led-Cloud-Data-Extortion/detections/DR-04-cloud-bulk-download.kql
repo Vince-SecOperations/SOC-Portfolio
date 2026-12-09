@@ -1,0 +1,111 @@
+// =====================================================================
+// DR-04 — Bulk cloud data download from a source new to the identity
+// Case 16 — Identity-Led Cloud Data Extortion
+// ATT&CK: T1530 (Data from Cloud Storage), T1567 (Exfiltration Over Web Service)
+// Table:  CloudAppEvents (Microsoft 365 connector / MDA)
+// Status: WRITTEN — not yet validated on live data (simulation pending)
+// =====================================================================
+//
+// Design intent
+//   Anchor on the attacker's OBJECTIVE — sustained bulk access to documents
+//   from a source the identity has never successfully signed in from — not on
+//   METHOD (a fixed file count or byte total), which an actor tunes under freely.
+//
+//   The new-source GATE carries the detection. The count/volume floor only stops
+//   a single stray download from a new location from firing.
+//
+// Baseline
+//   Built from the identity's own 30-day successful Entra sign-ins, compared on
+//   /24 SUBNET rather than exact IP, because the lab operator's legitimate sign-ins
+//   rotate across a mobile-carrier pool (92.40.x.x). Exact-IP matching would make
+//   every new carrier address look "new" and flood false positives. (Known gap:
+//   an attacker on the same /24 as the user would blend in — documented, accepted.)
+//
+// User agent
+//   Used to SCORE severity, never to gate — the user agent is attacker-controlled
+//   and trivially spoofed. A tool-like agent escalates; a new browser family raises
+//   severity but does not gate.
+//
+// FIELD TO CONFIRM after data flows: the size field inside RawEventData.
+//   Expected RawEventData.FileSizeBytes; verify with the inventory query in
+//   telemetry.md. If absent, drop the volume branch and keep
+//   count only, documenting the gap.
+//
+// LAB NOTE: min_files is set low (10) for a lab with no organic download history.
+//   In production this floor would be higher and baseline-driven.
+// =====================================================================
+
+let lookback   = 30d;    // baseline window
+let window     = 1d;     // detection window
+let min_files  = 10;     // lab floor — raise + baseline in production
+let min_mb     = 25;     // volume floor
+let ua_family = (ua:string) {
+    case(
+        ua has_any ("python","rclone","curl","PowerShell","Go-http","axios","httpx"), "Tool",
+        ua has "Edg/",    "Edge",
+        ua has "Chrome",  "Chrome",
+        ua has "Firefox", "Firefox",
+        ua has "Safari",  "Safari",
+        "Other")
+};
+// --- baseline: this identity's own successful sign-ins, by /24 and by UA family ---
+let history =
+    EntraIdSignInEvents
+    | where Timestamp between (ago(lookback) .. ago(window))
+    | where ErrorCode == 0
+    | extend Net = strcat(tostring(split(IPAddress, ".")[0]), ".",
+                          tostring(split(IPAddress, ".")[1]), ".",
+                          tostring(split(IPAddress, ".")[2]), ".0/24"),
+             UAFamily = ua_family(UserAgent);
+let known_nets = history | distinct AccountObjectId, Net;
+let known_ua   = history | summarize KnownUA = make_set(UAFamily) by AccountObjectId;
+// --- detection: bulk download in the window, grouped by identity + /24 ---
+CloudAppEvents
+| where Timestamp > ago(window)
+| where ActionType in ("FileDownloaded", "FileSyncDownloadedFull")
+| extend SizeBytes = tolong(RawEventData.FileSizeBytes),   // CONFIRM field name
+         UAFamily  = ua_family(UserAgent),
+         Net       = strcat(tostring(split(IPAddress, ".")[0]), ".",
+                            tostring(split(IPAddress, ".")[1]), ".",
+                            tostring(split(IPAddress, ".")[2]), ".0/24")
+| summarize Downloads  = count(),
+            TotalMB    = round(sum(SizeBytes) / 1048576.0, 1),
+            UAFamilies = make_set(UAFamily),
+            UserAgents = make_set(UserAgent, 5),   // FULL strings, not just family — evidence
+            Countries  = make_set(Country, 5),
+            Apps       = make_set(Application, 5), // OneDrive / SharePoint
+            Files      = make_set(ObjectName, 30), // WHICH files left — the breach manifest
+            First      = min(Timestamp), Last = max(Timestamp)
+          by AccountObjectId, AccountDisplayName, IPAddress, Net
+| join kind=leftanti known_nets on AccountObjectId, Net         // GATE: new /24
+| where Downloads >= min_files or TotalMB >= min_mb             // floor
+| join kind=leftouter known_ua on AccountObjectId
+| extend NewUA  = array_length(set_difference(UAFamilies, coalesce(KnownUA, dynamic([])))) > 0,
+         ToolUA = set_has_element(UAFamilies, "Tool")
+| extend Severity = case(ToolUA, "High", NewUA, "Medium", "Low")
+| project First, Last, Severity,
+          AccountDisplayName, AccountObjectId,          // WHO (AccountObjectId = entity map)
+          IPAddress, Net, Countries,                    // WHERE FROM
+          UserAgents, UAFamilies,                       // WITH WHAT client
+          Apps, Downloads, TotalMB,                     // HOW MUCH
+          Files                                         // WHAT left — the breach manifest
+| order by TotalMB desc
+
+// -----------------------------------------------------------------
+// TRIAGE OUTPUT — this alert carries its own proof; no re-query needed.
+//   Severity        High = tool-like client, Medium = new UA, Low = known UA
+//   IPAddress/Net   the foreign source (the "which IP" you had to dig for in Case 15)
+//   Countries       geo of the source
+//   UserAgents      the actual client strings (python/rclone/browser) — the evidence
+//   Downloads/TotalMB  how much left, by count and volume
+//   Files           the exact objects taken — hand this straight to the breach assessment
+//   AccountObjectId map to the Account entity when saving as a custom detection
+// -----------------------------------------------------------------
+
+// =====================================================================
+// Validation (to complete after simulation)
+//   [ ] Negative test: legitimate downloads from a known /24 -> NO alert
+//   [ ] Positive test: attack download from a new /24       -> alert fires
+//   [ ] Confirm attack source /24 is NOT in the 30-day baseline before running
+//   [ ] Record candidate-row counts and any tuning
+// =====================================================================

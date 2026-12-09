@@ -1,0 +1,46 @@
+// =====================================================================
+// DR-07 — Suspicious inbox rule (hidden forwarding / auto-delete)
+// Case 16 — Identity-Led Cloud Data Extortion  (BEC companion)
+// ATT&CK: T1114.003 (Email Collection: Email Forwarding Rule),
+//         T1564.008 (Hide Artifacts: Email Hiding Rules)
+// Table:  CloudAppEvents
+// Status: WRITTEN — confirm ActionType strings on live data (discovery below)
+// =====================================================================
+//
+// Why this rule
+//   The #1 BEC persistence trick: once in the mailbox, the attacker creates a
+//   rule that auto-forwards mail out, or silently moves/deletes replies so the
+//   victim never sees the fraud thread. A real org watches for the BEHAVIOUR —
+//   a rule that forwards externally or hides messages — regardless of who set it.
+//
+// DISCOVERY FIRST:
+//   CloudAppEvents | where Timestamp > ago(7d)
+//   | where ActionType has_any ("InboxRule","Mailbox","Forward")
+//   | summarize count() by ActionType | order by count_ desc
+// =====================================================================
+
+CloudAppEvents
+| where Timestamp > ago(1d)
+| where ActionType in ("New-InboxRule", "Set-InboxRule", "Set-Mailbox",
+                       "UpdateInboxRules", "Set-MailboxJunkEmailConfiguration")  // confirm strings
+| extend Params = tostring(RawEventData.Parameters)
+// the tells: external forwarding/redirect, or hiding mail by deleting/moving it
+| where Params has_any ("ForwardTo", "RedirectTo", "ForwardAsAttachmentTo",
+                        "DeleteMessage", "MarkAsRead",
+                        "Deleted Items", "Junk Email", "RSS", "Archive", "Conversation History")
+| extend ExternalForward = Params has_any ("ForwardTo","RedirectTo","ForwardAsAttachmentTo"),
+         HidesMail        = Params has_any ("DeleteMessage","Deleted Items","Junk Email","MarkAsRead")
+| extend Severity = case(ExternalForward, "High", HidesMail, "Medium", "Low")
+| project Timestamp, AccountDisplayName, IPAddress, ActionType, Severity, Params, RawEventData
+| order by Timestamp desc
+
+// Note for the runbook:
+//   An external-forwarding rule created from the SAME foreign session as a DR-04
+//   bulk download is the same incident — mail exfil + file exfil. Correlate, don't
+//   raise two unrelated tickets.
+//
+// Validation (to complete)
+//   [ ] Confirm ActionType strings + Parameters shape on live data
+//   [ ] Positive test: a forwarding/auto-delete rule appears
+//   [ ] Negative test: a benign rule (e.g. move newsletters to a folder) scores Low or is excluded
+// =====================================================================
