@@ -58,14 +58,45 @@ Microsoft's built-ins fired on this intrusion: *AAD Identity Protection — Anon
 - **Custom detections should correlate with the built-ins, not duplicate them.** The platform alerts
   corroborate a DR-04/DR-06 hit; they are not a substitute for it.
 
-## Final set
+## Hunt → rule: where DR-04 actually came from
 
-| Rule | Stage | Form | FP control |
+This rule was not invented and then "attacked" to confirm itself. It followed the PEAK order:
+intel → hypothesis → hunt → graduate to a rule.
+
+1. Current extortion tradecraft framed the threat (identity-led, cloud-to-cloud exfil).
+2. A hunting hypothesis was formed (`hunting/HUNT-01`): *a compromised identity will bulk-download from a
+   source new to it.*
+3. The hunt ran against the simulated intrusion and proved out.
+4. The validated behaviour **graduated into the deployed custom detection, DR-04.**
+
+That is the honest provenance of a good detection: a hypothesis that survived contact with real data.
+Not every hypothesis graduates — the device-code idea hit a telemetry wall, and that non-result is a
+finding, not a failure (below).
+
+## Validated vs prospective — the line that keeps the case honest
+
+A detection is "validated" only against behaviour that **actually occurred** in the intrusion. Only
+**DR-04** meets that bar here — it fired on the real exfil (IT Helpdesk identity, foreign GCP source) and
+is deployed as a Defender XDR custom rule. Everything else is a **prospective query**: a ready, correct
+detection for a stage this specific run did not exercise.
+
+| Query | Stage | State | Why |
 |---|---|---|---|
-| **DR-04** bulk download | exfil (primary) | baselined to the identity's own 30-day source history (/24) | new-source gate + tuned threshold |
-| **DR-05** device-code sign-in | initial access | rare/first-seen device-code flow per identity | first-seen gate |
-| **DR-06** new OAuth grant | initial access | app new to the tenant, mail/file scopes escalate | known-app baseline |
-| **DR-07** suspicious inbox rule | mail exfil / persistence | external forward or mail-hiding rule | behaviour on rule params |
+| **DR-04** bulk download | collection / exfil | **validated + deployed** | fired on the real attack; the crown jewel — data theft is the one thing the actor can't avoid |
+| **DR-05** device-code sign-in | initial access | prospective (prevented + gap) | blocked by CA (AADSTS530035); not observable in Defender — Sentinel-only; corroboration signal when deployed |
+| **DR-06** new OAuth grant | initial access | prospective | fired, but consent was by the **admin**, not the compromised user — lab setup, not the attack chain |
+| **DR-07** suspicious inbox rule | persistence / mail exfil | prospective | not exercised — no inbox rule was created in the attack |
+
+Resisting the urge to call all four "detections" is the discipline. Overclaiming a validated detection
+you didn't actually trigger is how a portfolio — and a SOC's confidence in its own coverage — rots.
+
+## Coverage vs confidence (why DR-05 still matters)
+
+Layering across the kill chain gives you **coverage** (catch the attack at some stage). Correlating
+multiple hits on the same identity gives you **confidence** (precision). DR-05 is a *corroboration*
+signal: on its own a device-code sign-in is weak, but correlated with a new-source sign-in and a bulk
+download it turns three medium signals into one high-confidence account takeover. That is why it's worth
+keeping designed-and-ready even though it can't run in this tenant today.
 
 A bare-threshold version of DR-04 (`>5 files or >10 MB`, no baseline) is kept only as the **lab
 demonstrator** — it floods in production. The baselined form is what ships.
