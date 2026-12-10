@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Detection** | DR-04 (primary), DR-05 (companion, initial access) |
+| **Detection** | DR-04 (validated + deployed). Device-code initial access (DR-05) is prospective / Sentinel-only in this tenant — look for it during investigation if Sentinel is present. |
 | **Case** | Case 16 — Identity-Led Cloud Data Extortion |
 | **ATT&CK** | T1530 Data from Cloud Storage · T1567 Exfiltration Over Web Service |
 | **Severity on fire** | Medium–High (see DR-04 scoring); treat any confirmed TP as a **suspected data breach** |
