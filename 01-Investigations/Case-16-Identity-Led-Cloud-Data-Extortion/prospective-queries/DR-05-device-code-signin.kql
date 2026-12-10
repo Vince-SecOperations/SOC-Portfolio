@@ -1,0 +1,49 @@
+// =====================================================================
+// DR-05 — Device-code-flow sign-in  (PROSPECTIVE — not deployed in this case)
+// Case 16 — Identity-Led Cloud Data Extortion
+// ATT&CK: T1566 (Phishing, device-code flow), T1528 (Steal Application Access Token)
+// =====================================================================
+//
+// STATUS: NOT a deployed detection for this case. Three reasons, all findings:
+//
+//   1. PREVENTED at the platform. The device-code flow was blocked in this tenant
+//      by Conditional Access / security defaults — AADSTS530035. The initial-access
+//      technique was stopped before it could succeed.
+//
+//   2. NOT OBSERVABLE in Defender. EntraIdSignInEvents has NO column for the
+//      device-code flow (confirmed against the live schema — no AuthenticationProtocol
+//      field, no transfer-method field). So this signal cannot be detected from
+//      Defender Advanced Hunting alone.
+//
+//   3. DESIGNED for Sentinel. The signal lives in Sentinel SigninLogs as
+//      OriginalTransferMethod == "deviceCodeFlow". The rule below is ready to deploy
+//      the day Sentinel is onboarded. It is kept here as a prospective query, not a
+//      live detection.
+//
+// ROLE WHEN DEPLOYED: a CORROBORATION signal, not a standalone alert. On its own a
+//   device-code sign-in is only mildly suspicious (CLI tools and IoT use it legitimately).
+//   Correlated with a new-source sign-in and a bulk download on the SAME identity, it
+//   turns three medium signals into one high-confidence account takeover — it raises
+//   confidence on the DR-04 exfil detection and names the initial-access vector during
+//   investigation. Coverage comes from layering; confidence comes from corroboration.
+//
+// NOTE: app name and source IP are OUTPUT columns for triage, never filters. The
+//   generalisable signal is the rare / first-seen device-code flow itself.
+// =====================================================================
+// --- Sentinel form (SigninLogs). Not runnable in Defender-only tenants. ---
+
+let lookback = 30d;
+let window   = 1d;
+let seen_devicecode =
+    SigninLogs
+    | where TimeGenerated between (ago(lookback) .. ago(window))
+    | where OriginalTransferMethod == "deviceCodeFlow" and ResultType == 0
+    | distinct UserPrincipalName;
+SigninLogs
+| where TimeGenerated > ago(window)
+| where OriginalTransferMethod == "deviceCodeFlow" and ResultType == 0
+| join kind=leftanti seen_devicecode on UserPrincipalName   // first-seen device-code per identity
+| project TimeGenerated, UserPrincipalName, UserId, IPAddress, Location,
+          AppDisplayName, ResourceDisplayName, OriginalTransferMethod, ClientAppUsed
+| order by TimeGenerated asc
+// =====================================================================

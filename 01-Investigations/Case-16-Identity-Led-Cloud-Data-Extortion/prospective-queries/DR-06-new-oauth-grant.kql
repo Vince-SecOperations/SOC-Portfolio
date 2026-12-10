@@ -1,0 +1,58 @@
+// =====================================================================
+// DR-06 — New OAuth application consent / grant  (PROSPECTIVE — not deployed in this case)
+// Case 16 — Identity-Led Cloud Data Extortion
+// ATT&CK: T1566 (Phishing / consent), T1528 (Steal Application Access Token),
+//         T1098.003 (Account Manipulation: Additional Cloud Roles)
+// Table:  CloudAppEvents
+// =====================================================================
+//
+// STATUS: NOT a deployed detection for this case. Why it is prospective, honestly:
+//
+//   The query RUNS and FIRES — it returned a real event: a new service principal
+//   granted Files.Read.All. BUT:
+//     - The consent was performed by the ADMIN identity (enterprise@), not by the
+//       compromised IT Support user. In the lab, only the admin could register/consent
+//       the app. So the triggering event was lab SETUP (app registration), not the
+//       IT Support compromise chain that this case actually executed.
+//     - The attack that was carried out was session-token reuse -> bulk download
+//       (DR-04). No consent-phishing step was performed AS the compromised user.
+//
+//   Attributing this grant to the IT Support intrusion would be inaccurate, so DR-06
+//   is retained as a PROSPECTIVE query — a validated-but-not-case-bound detection for
+//   OAuth consent abuse, which is a real BEC / ransomware-precursor TTP. It is ready to
+//   deploy, and would catch a consent-phishing step performed by a phished user in
+//   production. The rule is actor-agnostic by design (keys on a NEW app getting
+//   sensitive scopes, not on who granted it).
+//
+// DISCOVERY FIRST (confirm the ActionType strings your tenant uses):
+//   CloudAppEvents | where Timestamp > ago(7d)
+//   | where ActionType has_any ("Consent","PermissionGrant","app role")
+//   | summarize count() by ActionType | order by count_ desc
+// =====================================================================
+
+let lookback = 30d;
+let window   = 1d;
+let sensitive_scopes = dynamic(["Mail.Read","Mail.ReadWrite","Mail.Send","Files.Read.All",
+    "Files.ReadWrite.All","Sites.Read.All","Sites.ReadWrite.All","Directory.Read.All"]);
+let known_apps =
+    CloudAppEvents
+    | where Timestamp between (ago(lookback) .. ago(window))
+    | where ActionType has_any ("Add delegated permission grant", "Consent to application",
+                                "Add app role assignment grant to user")
+    | extend AppId = tostring(RawEventData.Target[0].ID)
+    | distinct AppId;
+CloudAppEvents
+| where Timestamp > ago(window)
+| where ActionType has_any ("Add delegated permission grant", "Consent to application",
+                            "Add app role assignment grant to user")
+| extend AppId       = tostring(RawEventData.Target[0].ID),
+         AppName     = tostring(RawEventData.Target[0].Name),
+         GrantedBy   = AccountDisplayName,
+         Permissions = tostring(RawEventData.ModifiedProperties)
+| join kind=leftanti known_apps on AppId                       // new app only
+| extend SensitiveGrant = Permissions has_any (sensitive_scopes)
+| extend Severity = iff(SensitiveGrant, "High", "Medium")      // mail/file scopes escalate
+| project Timestamp, Severity, GrantedBy, AccountObjectId, IPAddress,
+          AppName, AppId, Permissions, ActionType, RawEventData
+| order by Timestamp desc
+// =====================================================================

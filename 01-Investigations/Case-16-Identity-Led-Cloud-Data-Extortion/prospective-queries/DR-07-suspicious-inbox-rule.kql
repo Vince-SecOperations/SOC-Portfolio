@@ -1,0 +1,35 @@
+// =====================================================================
+// DR-07 — Suspicious inbox rule  (PROSPECTIVE — not exercised in this case)
+// Case 16 — Identity-Led Cloud Data Extortion
+// ATT&CK: T1114.003 (Email Forwarding Rule), T1564.008 (Email Hiding Rules)
+// Table:  CloudAppEvents
+// =====================================================================
+//
+// STATUS: NOT a deployed detection for this case, and NOT validated. The executed
+//   attack was session-token reuse -> bulk file download (DR-04). No inbox rule was
+//   created, so there is no event for this query to fire on here.
+//
+//   It is retained as a PROSPECTIVE query for a real adjacent TTP: the #1 BEC
+//   persistence trick is a rule that auto-forwards mail externally, or silently moves
+//   / deletes replies so the victim never sees the fraud thread. To validate it, create
+//   one inbox rule in OWA (e.g. move matching mail to RSS/Archive and mark as read) and
+//   confirm the New-InboxRule event appears, then this query returns it.
+//
+// DISCOVERY FIRST:
+//   CloudAppEvents | where Timestamp > ago(7d)
+//   | where ActionType has_any ("InboxRule","Mailbox","Forward")
+//   | summarize count() by ActionType | order by count_ desc
+// =====================================================================
+
+CloudAppEvents
+| where Timestamp > ago(1d)
+| where ActionType in ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox")
+| extend Params = tostring(RawEventData.Parameters)
+| where Params has_any ("ForwardTo","RedirectTo","ForwardAsAttachmentTo",
+                        "DeleteMessage","MoveToFolder","Deleted Items","Junk Email","RSS","Archive","MarkAsRead")
+| extend ExternalForward = Params has_any ("ForwardTo","RedirectTo","ForwardAsAttachmentTo"),
+         HidesMail        = Params has_any ("DeleteMessage","Deleted Items","Junk Email","MarkAsRead")
+| extend Severity = case(ExternalForward, "High", HidesMail, "Medium", "Low")
+| project Timestamp, Severity, AccountDisplayName, AccountObjectId, IPAddress, ActionType, Params, RawEventData
+| order by Timestamp desc
+// =====================================================================
