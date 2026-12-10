@@ -1,6 +1,5 @@
 # Case 16 — Identity-Led Cloud Data Extortion
 
-**Status:** Foundation complete · simulation and validation **pending** (scheduled)
 **Environment:** Cloud-only Microsoft 365 / Entra ID lab · simulated attack · synthetic data only
 **No production or customer data is used or shared. Decoy files contain synthetic values only.**
 
@@ -8,86 +7,92 @@
 
 ## One-line summary
 
-A compromised cloud identity is used to bulk-download business documents from OneDrive/SharePoint
-and stage them for **extortion without encryption** — the dominant ransomware-actor pattern in 2026.
-The case covers detection, investigation and response for the **data-theft** half of a modern
+A compromised cloud identity is used to bulk-download business documents from OneDrive/SharePoint and
+stage them for **extortion without encryption** — the dominant ransomware-actor pattern in 2026. This
+case covers the detection, investigation and response for the **data-theft** half of a modern
 "ransomware" intrusion, where the leverage is the threat to leak stolen data rather than to encrypt it.
 
-## Why this scenario
+## How this case was built — hunt → rule
 
-Modern extortion actors increasingly skip encryption entirely: they steal data and threaten to
-publish it. The intrusion is **identity-first** (phished or replayed tokens, not dropped malware)
-and **cloud-to-cloud** (download straight from the SaaS tenant to attacker infrastructure), so it
-**never crosses the victim's network perimeter** and a firewall or network sensor sees nothing.
-That makes identity and SaaS audit telemetry the only place the attack is visible — which is exactly
-what this case is built to detect.
+This is detection engineering the way it actually happens, not a rule invented in a vacuum:
 
-## Attack chain (defensive summary)
+1. **Threat intel** on current ransomware/extortion TTPs — identity-first access, cloud-to-cloud exfil.
+2. **Hunting hypothesis** (`hunting/HUNT-01`): *"a compromised cloud identity will bulk-download from a
+   source new to it."*
+3. **Hunt run** against the simulated intrusion → the hypothesis **proved out**.
+4. The validated behaviour **graduated into a deployed custom detection** — `detections/DR-04`.
 
-Full narrative in [`scenario.md`](scenario.md). At a glance:
+That arc is the spine of the case. `DR-04` is the one rule validated against what the attack actually
+did, and now runs as a Defender XDR custom detection.
 
-1. **Initial access** — device-code phishing against the `IT Support` identity; the user authenticates
-   and the actor captures the resulting tokens.
-2. **Credential access** — tokens stolen; no password crosses to the actor, and the session survives a
-   later password reset.
-3. **Valid cloud account** — the actor signs in as the cloud account using the stolen session.
-4. **Collection / exfiltration** — bulk download of business documents, including files staged to look
-   like customer financial records, from OneDrive/SharePoint.
-5. **Impact** — extortion. **No encryption** (this is deliberately *not* T1486).
+## What the attack actually did (executed chain)
 
-## ATT&CK mapping
+1. **Initial access — device-code phishing (T1566).** Attempted against the `IT Support` identity via a
+   registered app. In this tenant the device-code flow was **blocked by Conditional Access / security
+   defaults (AADSTS530035)** — see `prospective-queries/DR-05`.
+2. **Session / token reuse (T1528, T1078.004).** The attacker operated with a stolen session rather than
+   a password — so a password reset alone would not evict them.
+3. **Collection + exfiltration (T1530 / T1567).** Using the session token (via scripted Graph/API calls
+   from a foreign source — the GCP host), the attacker performed a **bulk download** of OneDrive
+   documents, including files staged to resemble customer financial records (synthetic). This is what
+   **DR-04 detected.**
+4. **Impact — extortion (T1657).** Threat to leak the stolen data. **No encryption** (deliberately *not*
+   T1486). Business/IR-process outcome, not a telemetry event.
 
-| Tactic | Technique | ID | Detection |
+## ATT&CK mapping and coverage status
+
+| Tactic | Technique | ID | Coverage in this case |
 |---|---|---|---|
-| Initial Access | Phishing (device-code flow) | T1566 | DR-05 (companion) |
-| Credential Access | Steal Application Access Token | T1528 | DR-05 (companion) |
-| Defense Evasion / Persistence | Valid Accounts: Cloud Accounts | T1078.004 | DR-05 / correlation |
-| Collection | Data from Cloud Storage | T1530 | **DR-04 (primary)** |
-| Exfiltration | Exfiltration Over Web Service | T1567 | **DR-04 (primary)** |
-| Impact | Financial Theft (extortion) | T1657 | Not a telemetry detection — business/IR process |
+| Initial Access | Phishing (device-code) | T1566 | **Prevented** (AADSTS530035); not observable in Defender — `DR-05` prospective |
+| Credential Access | Steal Application Access Token | T1528 | Via session reuse; see `DR-05` note |
+| Defense Evasion / Persistence | Valid Accounts: Cloud | T1078.004 | Correlation during investigation |
+| Collection | Data from Cloud Storage | T1530 | **DR-04 — validated + deployed** |
+| Exfiltration | Exfiltration Over Web Service | T1567 | **DR-04 — validated + deployed** |
+| Impact | Financial Theft (extortion) | T1657 | Business/IR process — not a telemetry detection |
 
-**Explicitly out of scope:** T1486 *Data Encrypted for Impact*. This scenario models the
-encryptionless extortion pattern, so no encryption technique is present. The board label "T1486"
-is noted here and corrected — see `scenario.md`.
+**Explicitly out of scope:** T1486 *Data Encrypted for Impact*. This is encryptionless extortion — the
+board's "T1486" label is corrected in `scenario.md`.
+
+## Validated vs prospective — read this before judging the detections
+
+Only **DR-04** is a validated, deployed detection for this case, because it is the only rule that fired
+on what the attack actually did. The rest are **prospective queries** — real, ready detections for
+adjacent attacker behaviour that this specific run did **not** exercise:
+
+| Query | Why it is prospective, not deployed |
+|---|---|
+| `DR-05` device-code sign-in | Technique **prevented** (AADSTS530035) and **not observable** in Defender (`EntraIdSignInEvents` has no device-code field — confirmed). Designed for Sentinel `SigninLogs`; acts as a corroboration signal when deployed. |
+| `DR-06` new OAuth grant | Query fires, but the consent was performed by the **admin identity** (lab constraint), not the compromised user — it was lab setup, not the IT Support chain. Kept as a ready detection for OAuth consent abuse. |
+| `DR-07` suspicious inbox rule | **Not exercised** — no inbox rule was created in the attack. Kept as a ready detection for BEC inbox-rule persistence. |
+
+Keeping this line honest is the point: a detection is "validated" only against behaviour that actually
+occurred. Everything else is a candidate, clearly labelled.
 
 ## Folder contents
 
 ```
 Case-16-Identity-Led-Cloud-Data-Extortion/
 ├── README.md                              ← you are here
-├── scenario.md                            attack narrative, ATT&CK, lab-setup notes
-├── DETECTION-STRATEGY.md                  why these rules, one-vs-two, kill-chain layering
-├── telemetry.md                           tables, gates, and the connector/audit lessons
+├── scenario.md                            attack narrative, ATT&CK, lab-setup + actor caveats
+├── DETECTION-STRATEGY.md                  hunt→rule, one-vs-many, validated vs prospective
+├── telemetry.md                           tables, ingestion gates, device-code gap, actor caveat
 ├── runbook-RB-DR04.md                     triage and response for a DR-04 alert
 ├── detections/
-│   ├── DR-04-cloud-bulk-download.kql      primary — bulk download / exfil (T1530/T1567)
-│   ├── DR-05-device-code-signin.kql       initial access — rare device-code sign-in (T1566/T1528)
-│   ├── DR-06-new-oauth-grant.kql          initial access — new OAuth app consent (BEC)
-│   ├── DR-07-suspicious-inbox-rule.kql    mail exfil / persistence — inbox rule (BEC)
-│   └── HUNT-01-bulk-download.kql          broad hunt version of DR-04 (no new-source gate)
+│   └── DR-04-cloud-bulk-download.kql      THE validated + deployed rule (T1530/T1567)
+├── hunting/
+│   └── HUNT-01-bulk-download.kql          the hypothesis that graduated into DR-04
+├── prospective-queries/
+│   ├── DR-05-device-code-signin.kql       prevented + Sentinel design (corroboration)
+│   ├── DR-06-new-oauth-grant.kql          OAuth consent abuse — ready, not case-bound
+│   └── DR-07-suspicious-inbox-rule.kql    BEC inbox rule — ready, not exercised
 └── attack/
     └── case-16-coverage-layer.json        ATT&CK Navigator coverage layer
 ```
 
-## What is done and what is pending
-
-| Item | State |
-|---|---|
-| Scenario and ATT&CK mapping | Done |
-| Simulation run (device-code → token → bulk exfil) | **Done** — 15 files + 1 PDF downloaded from the GCP source |
-| DR-04 bulk download | Validated on live data; baselined (production form) |
-| DR-05 device-code sign-in | Confirmed — `AuthenticationProtocol == "deviceCode"` present live |
-| DR-06 new OAuth grant | Written — confirm ActionType strings on live data |
-| DR-07 suspicious inbox rule | Written — confirm ActionType strings on live data |
-| Detection strategy (one-vs-two, layering) | Done — see `DETECTION-STRATEGY.md` |
-| Runbook RB-DR04 | Done |
-| Navigator layer | Scores to be bumped now DR-04/DR-05 are validated |
-| Platform built-ins observed | AAD Identity Protection (Anonymous IP), Defender (TOR IP, account compromise) fired — see strategy doc |
-
 ## Prerequisites confirmed in lab
 
 - Unified audit log ingestion enabled (`UnifiedAuditLogIngestionEnabled = True`).
-- `EntraIdSignInEvents` populated (30-day baseline available).
-- `CloudAppEvents` flowing via the Microsoft 365 connector — **note the connector subscription is not
-  retroactive**; see `telemetry.md`.
+- `EntraIdSignInEvents` populated (30-day baseline available) — but **no device-code field** (confirmed).
+- `CloudAppEvents` flowing via the Microsoft 365 connector (connector subscription is not retroactive —
+  see `telemetry.md`).
 - Decoy files staged in the target identity's OneDrive (synthetic data; one ~30 MB file).
