@@ -20,69 +20,75 @@ Two properties shape the whole case:
   never traverses the victim's network, so firewall, proxy and IDS/IPS logs are blind. Identity and
   SaaS audit logs are the only witnesses.
 
+## How the case was approached — threat-informed hunting
+
+The detection was not invented and then "attacked" to confirm itself. It followed the PEAK order:
+intel → hypothesis → hunt → graduate to a rule.
+
+1. Current extortion tradecraft (identity-led access, cloud-to-cloud exfil) framed the threat.
+2. A hunting hypothesis was formed: *a compromised cloud identity will bulk-download from a source new
+   to it* (`hunting/HUNT-01`).
+3. The hunt was run against the simulated intrusion and proved out.
+4. The validated behaviour graduated into a deployed custom detection, **DR-04**.
+
+Not every hypothesis graduates — the device-code initial-access idea hit a telemetry wall (below), and
+that non-result is itself a documented finding.
+
 ## Target
 
-The `IT Support` identity (`support@…onmicrosoft.com`) — a plausible high-value target: broad access
-to shared documents, and a mailbox that routinely receives automated and support-style prompts, which
-makes a device-code lure less conspicuous.
+The `IT Support` identity — a plausible high-value target: broad access to shared documents, and a
+mailbox that routinely receives automated prompts, which would make a device-code lure less conspicuous.
 
-## Attack narrative (behavioural)
+## Attack narrative (what was actually executed)
 
-1. **Initial access — device-code phishing (T1566).** The actor initiates a device-code
-   authentication flow and relays the code to the target in a lure that imitates a routine sign-in
-   prompt. The target authenticates, believing the prompt is legitimate. *What a defender sees:* an
-   interactive sign-in using the **device-code flow**, which is rare for ordinary users in most
-   tenants.
-2. **Credential access — token theft (T1528).** The flow yields access and refresh tokens, which the
-   actor captures. **No password reaches the actor.** Because the tokens are not derived from the
-   password, a later password reset alone does **not** evict the actor — only session/refresh-token
-   revocation does. *What a defender sees:* nothing new yet; the tokens are valid.
-3. **Valid cloud account (T1078.004).** The actor presents the stolen token and is signed in as the
-   cloud account. *What a defender sees:* a successful sign-in — potentially from new infrastructure
-   (new IP / ASN / subnet) and a new user-agent family — on an account that was just subject to a
-   device-code flow.
-4. **Collection — data from cloud storage (T1530).** The actor browses OneDrive/SharePoint and
-   performs a **bulk download** of business documents, including files staged to resemble customer
-   financial records (synthetic data). *What a defender sees:* a spike of `FileDownloaded` /
-   `FileSyncDownloadedFull` events on one identity in a short window — by **count** and/or by
-   **volume** — from a source new to that identity.
-5. **Exfiltration (T1567).** The downloaded data leaves over the SaaS web service to the actor's
-   infrastructure. In a pure cloud-to-cloud case this is the same event as the download; there is no
-   separate network egress to observe.
-6. **Impact — extortion (T1657).** The actor contacts the business and threatens to leak the data.
-   This is a business and IR-process outcome, not a telemetry event. **No encryption occurs**, so
-   **T1486 is explicitly absent.**
+1. **Initial access — device-code phishing (T1566).** Attempted against the IT Support identity using a
+   registered app. In this tenant the **device-code flow was blocked by Conditional Access / security
+   defaults — AADSTS530035**. The technique was prevented at the platform.
+2. **Session / token reuse (T1528, T1078.004).** The attacker operated with a **stolen session**, not a
+   password. *Defender-relevant consequence:* a password reset alone would not evict the actor — only
+   session / refresh-token revocation would. The session was used from a **foreign source** (the GCP
+   host), new to the identity's own sign-in baseline.
+3. **Collection — data from cloud storage (T1530).** Using the session token, the attacker performed a
+   **bulk download** of OneDrive documents — 15 files plus a ~30 MB decoy staged to resemble customer
+   financial records (synthetic). *What a defender sees:* a spike of `FileDownloaded` /
+   `FileSyncDownloadedFull` on one identity, from a source new to it, by count and volume. **This is
+   what DR-04 detected.**
+4. **Exfiltration (T1567).** The download *is* the exfiltration in a pure cloud-to-cloud case — the data
+   left over the SaaS web service to the attacker host; there is no separate network egress to observe.
+5. **Impact — extortion (T1657).** Threat to leak. Business/IR-process outcome, not a telemetry event.
+   **No encryption occurs**, so **T1486 is explicitly absent.**
+
+## What was NOT done (so the case does not overstate itself)
+
+- **No consent-phishing step as the compromised user.** A new OAuth app *was* granted `Files.Read.All`
+  in the tenant, but the consent was performed by the **admin identity**, not the IT Support user — a
+  lab constraint (only the admin could register/consent the app). So that grant was **lab setup, not
+  the IT Support attack chain**. The OAuth-consent detection (`DR-06`) is kept as a *prospective* query,
+  not a validated detection for this case.
+- **No inbox rule.** No mail-forwarding or mail-hiding rule was created. The inbox-rule detection
+  (`DR-07`) is *prospective* — ready to deploy, not exercised here.
 
 ## Correction to the board label
 
-The sprint board tags this case **T1486 (Data Encrypted for Impact)**. That technique is **not**
-present in this scenario: nothing is encrypted. The accurate impact technique for encryptionless
-extortion is **T1657 (Financial Theft)**, reached through **T1530** collection and **T1567**
-exfiltration. Keeping this precise is part of the point of the case — it demonstrates understanding
-that "ransomware" in 2026 frequently means data theft, not encryption.
+The sprint board tags this case **T1486 (Data Encrypted for Impact)**. That technique is **not** present:
+nothing is encrypted. The accurate impact technique for encryptionless extortion is **T1657 (Financial
+Theft)**, reached through **T1530** collection and **T1567** exfiltration. Keeping this precise is part
+of the point — it shows that "ransomware" in 2026 frequently means data theft, not encryption.
 
 ## Lab-setup notes (honest about what is real)
 
-- **Mail delivery.** So the simulated device-code lure reliably lands for the exercise, the attack
-  sender domain/IP is allow-listed in the lab's mail flow. This is a **lab artifact, not an attacker
-  technique** — in production, delivery would depend on the lure evading mail filtering (part of
-  T1566). It is recorded here so the case does not overstate what was demonstrated.
-- **Attack source.** The "attacker" sign-in originates from infrastructure outside the target
-  identity's normal pattern. Note that the lab operator's own baseline sign-ins come from a UK mobile
-  carrier pool (92.40.x.x, multiple /24s), so the attack source must be genuinely outside that pool
-  (e.g. a VPN exit or remote host) for the new-source logic to fire. See
-  `detections/DR-04-cloud-bulk-download.kql`.
-- **Decoy data.** Every staged file contains synthetic values only — no real personal or customer
-  data. The ~30 MB decoy exercises the volume branch of DR-04; the smaller files exercise the count
-  branch.
+- **Attack source.** The attacker sign-in originates from the GCP host — outside the identity's normal
+  pattern. The lab operator's own baseline sign-ins come from a UK mobile-carrier pool (92.40.x.x,
+  multiple /24s), so the attack source is genuinely outside that pool, which is what lets DR-04's
+  new-source logic fire.
+- **Decoy data.** Every staged file contains synthetic values only — no real personal or customer data.
+  The ~30 MB decoy exercises the volume branch of DR-04; the smaller files exercise the count branch.
 
-## Detection strategy
+## Detection strategy (summary — full reasoning in DETECTION-STRATEGY.md)
 
-- **Primary (DR-04):** catch the **collection/exfiltration** behaviour — bulk download from a source
-  new to the identity — because it is the actor's objective and varies least. Anchored to objective
-  (sustained bulk access from an unfamiliar source), not to method (a fixed file count or byte total),
-  which an actor can trivially tune under.
-- **Companion (DR-05):** catch the **initial access** — anomalous device-code-flow sign-ins — so the
-  intrusion can also be caught one step earlier. Scoped to the gap DR-04 does not cover.
-
-Validation of both is pending the simulation run.
+- **DR-04 (validated + deployed):** catches the **collection/exfiltration** behaviour — bulk download
+  from a source new to the identity — because it is the actor's objective and varies least. Anchored to
+  the objective, not to a tunable file count or byte total.
+- **DR-05 / DR-06 / DR-07 (prospective):** ready detections for adjacent stages — device-code initial
+  access (prevented + Sentinel-only), OAuth consent abuse, and BEC inbox rules — none of which this
+  specific intrusion exercised on the target identity.
