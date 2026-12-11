@@ -4,7 +4,7 @@
 |---|---|
 | **SOP ID** | SOP-002 |
 | **Title** | Containment: Decision, Authority, Execution, Verification and Reconciliation |
-| **Version** | 1.3 |
+| **Version** | 1.4 |
 | **Status** | Active |
 | **Owner** | Vince-SecOperations |
 | **Effective date** | 2026-12-11 |
@@ -26,14 +26,23 @@ The procedure combines two controls that must operate together:
 1. **Decision discipline:** obtain authorisation context and independently corroborate the activity, while applying the stage and timebox handed over by SOP-001.
 2. **Execution discipline:** choose the narrowest set of actions that closes every identified attacker path, within the operator's authority, preserve evidence, verify the controls, and reconcile precautionary actions when the facts become clear.
 
-The central rule is: **containment is a sequencing decision, not a substitute for the verdict.** A reversible action may be taken before SOP-001 has finalised F1 when the pre-defined parallel-containment trigger is met. The analyst must still complete the SOP-001 verdict and record it in the incident.
+The central rule is: **containment is a sequencing decision, not a substitute for the verdict.** SOP-001 §1.1 hands over four separate judgements, and this SOP keeps them separate:
+
+| Judgement (from SOP-001) | What it controls here |
+|---|---|
+| **Stage** | Urgency: priority floor and timebox. It does **not** decide whether to contain before the verdict. |
+| **Authorisation (Q2)** | The verdict, and reconciliation afterwards (§8.4). |
+| **Liveness** | The **order**: live activity → contain now; historic activity → scope first. |
+| **Access path** | **Whether** containment is needed at all: open → contain; proven closed → verify and hand to SOP-003. |
+
+A reversible action may be taken before SOP-001 has finalised F1 when the activity is **live** (the SOP-001 §8.6 parallel-containment trigger). Historic S3/S4 activity with an open access path is scoped first and contained **no later than the SOP-001 timebox**. In every case the analyst must still complete the SOP-001 verdict and record it in the incident.
 
 Scenario-specific procedures (for example, phishing, business email compromise, ransomware, OAuth compromise, stolen cloud credentials and web-shell activity) belong in runbooks. Those runbooks must operate within this SOP's decision, authority, evidence and verification controls.
 
 ## 2. Scope
 
 - **In scope:** deciding whether and when to contain; authorisation and technical corroboration tracks; rapid scoping; short- and long-term containment; identity, cloud application, endpoint, email, network and workload actions; approval and execution authority; evidence preservation; validation of automated actions; verification; and reconciliation.
-- **Entry:** every confirmed true positive, every suspected true positive escalated under SOP-001, and every applicable parallel-containment trigger in SOP-001 §8.6. An automated containment action also enters this SOP for analyst validation.
+- **Entry:** every confirmed true positive, every suspected true positive escalated under SOP-001, every live activity meeting the parallel-containment trigger in SOP-001 §8.6, and every historic S3/S4 case with an open access path. An automated containment action also enters this SOP for analyst validation.
 - **Out of scope:** full forensic reconstruction, removal of persistence that does not provide an active access path, definitive root-cause remediation, rebuilding systems and restoring normal service. These are handed to SOP-003 after containment is stable.
 - **Boundary:** remove, disable or revoke an access-enabling mechanism when it is necessary to stop an active route. Preserve evidence first where time permits. Broader persistence eradication and permanent configuration changes remain with SOP-003.
 
@@ -61,13 +70,16 @@ Reference model: NIST SP 800-61 Rev. 3 (April 2025), which aligns incident respo
 | **Containment** | Action that stops or limits an incident's spread or further impact without necessarily removing its root cause. |
 | **Short-term containment** | Immediate control intended to interrupt current attacker activity (for example, session revocation, device isolation or a narrowly scoped block). |
 | **Long-term containment** | A temporary control maintained while eradication is prepared (for example, a firewall restriction, a disabled application sign-in or an enforced access policy). |
-| **Parallel containment** | Reversible containment started before SOP-001 F1 is finalised because the SOP-001 §8.6 trigger is met and the cost of waiting is materially greater than the cost of a controlled precaution. |
+| **Parallel containment** | Reversible containment started before SOP-001 F1 is finalised because the activity is **live** (SOP-001 §8.6) and the cost of waiting is materially greater than the cost of a controlled precaution. |
+| **Live (Ongoing)** | Attacker-attributed activity is observed after the last activity captured by the alert, up to the time of the check (SOP-001 §7.4). Re-checked at every decision point. |
+| **Historic** | No attacker-attributed activity since the last activity captured by the alert. Historic is not harmless: the access path may still be open. |
+| **Access path** | Any means by which the attacker can still act: a known credential, a valid session or refresh token, attacker-created persistence, or a device foothold. **Open** unless each relevant mechanism is shown reset, revoked or removed after the attacker's last activity and verified. Absence of activity never proves an access path is closed. |
 | **Reconciliation** | The controlled decision to retain containment for a confirmed incident or restore approved business access after a precautionary action is shown to have affected authorised activity. |
 | **Authorisation check** | Track A: verification with the accountable application/data owner and, where relevant, the affected user or change owner that the activity was expected and approved. |
 | **Technical corroboration** | Track B: independent evidence that the activity occurred, its result, its origin and whether it is consistent with malicious control. |
 | **Reversible action** | An action whose operational effect can generally be rolled back (for example, release device isolation or re-enable an account). Some consequences, such as revoked sessions, forced reauthentication or deleted state, cannot be reversed exactly. |
 | **Pre-approved action** | An action permitted by this SOP's authority matrix and the organisation's incident response plan or client rules of engagement. |
-| **Blast radius** | The operational and business impact created by the containment action itself, including the systems, users, services and dependencies it affects. |
+| **Blast radius** | The operational and business impact created by the containment action itself, including the systems, users, services and dependencies it affects. It is not the attacker's spread; that is the *scope of compromise* (SOP-001 §3). |
 | **Asset tier** | The business criticality classification defined by SOP-001 §8.1 (Tier 0 identity/control plane through Tier 3 non-production). |
 | **Scope** | The known identities, devices, applications, resources, indicators, access paths and time period involved in the incident. Scope is updated as pivots discover new entities. |
 | **Scope window** | The period searched, beginning before the earliest known malicious activity and extending to the present. The lower boundary is constrained by available log retention, not by an arbitrary one-hour lookback. |
@@ -83,12 +95,13 @@ Containment starts when **any** of the following applies:
 
 1. SOP-001 F1 records a **true positive**.
 2. SOP-001 escalates a **suspected true positive** because the evidence is insufficient to close safely (in particular, the P1/P2 or Tier 0/1 uncertainty rule in SOP-001 §8.5).
-3. The **parallel-containment trigger in SOP-001 §8.6** fires: the incident is S4, or the outcome is Ongoing at any stage, and the activity has not been shown to be authorised.
-4. A vendor response, custom detection or automatic attack disruption has already taken an action that must be validated and either maintained or safely released.
+3. The **parallel-containment trigger in SOP-001 §8.6** fires: the activity is **live** at any stage, it is visible in the alert's own evidence, and it has not been shown to be authorised.
+4. The activity is **historic S3 or S4** and the **access path is open or cannot be ruled out** (SOP-001 §8.6). It enters in scope-first mode and must be contained no later than the SOP-001 timebox.
+5. A vendor response, custom detection or automatic attack disruption has already taken an action that must be validated and either maintained or safely released.
 
 A suspected true positive is sufficient for a **reversible action that is within the operator's authority** when the relevant trigger is met. It is not authority to perform an irreversible action, to exceed the authority matrix, or to declare a true positive without completing SOP-001 F1.
 
-**SOP-001 handover contract:** carry forward the F1 verdict status, severity/priority, asset tier, latest incident stage, outcome and exact timebox deadline. SOP-002 consumes these values; it does not recalculate the verdict or the priority matrix. The priority floor and timebox come from SOP-001 §§8.2–8.4, stage and pivot direction from §§5 and 7.3, escalation from §8.5, and the immediate parallel-containment trigger from §8.6. Stage changes containment urgency and scoping direction; it never changes the verdict.
+**SOP-001 handover contract:** carry forward the F1 verdict status (including *Suspected TP — authorisation pending*), severity/priority, asset tier, claimed and confirmed stage, outcome, **liveness** (with the UTC time it was checked), **access-path status**, Q2 status with the Track A start time, and the exact timebox deadline. SOP-002 consumes these values; it does not recalculate the verdict or the priority matrix. The priority floor and timebox come from SOP-001 §§8.2–8.4, stage and pivot direction from §§5 and 7.3, liveness and access path from §7.4, escalation from §8.5, and the containment-before-verdict rules from §8.6. Stage changes urgency and scoping direction; liveness changes the order of containment; neither changes the verdict.
 
 ### 5.1 Select the containment mode
 
@@ -96,10 +109,13 @@ Select the mode at handover and record the reason in the case file (§14). The m
 
 | Mode | Use when | Required behaviour |
 |---|---|---|
-| **Contain now** | Harm is in progress or the SOP-001 §8.6 parallel-containment trigger is active: an attacker-controlled session is being used; data is being exfiltrated; encryption or destructive activity is occurring; lateral movement or movement towards Tier 0 is active; or attacker-controlled changes are continuing. | Take the narrowest authorised reversible action immediately. Do not wait for the authorisation response or completion of full scoping. Continue Track A, Track B and rapid scoping in parallel, then close remaining paths in a coordinated window. |
-| **Scope first** | No current harm or spread is evidenced, no SOP-001 §8.6 trigger is active, and the activity appears stale, blocked or dormant. | Run the two decision tracks and rapid scoping within the SOP-001 timebox. Prepare the complete action bundle and approvals, then contain all identified paths in one coordinated window if containment is required. |
+| **Contain now** | The activity is **live** and not shown to be authorised — the SOP-001 §8.6 parallel-containment trigger: an attacker-controlled session is being used; data is leaving; encryption or destructive activity is occurring; lateral movement or movement towards Tier 0 is active; or attacker-controlled changes are continuing. | Take the narrowest authorised reversible action immediately. Do not wait for the authorisation response or completion of full scoping. Continue Track A, Track B and rapid scoping in parallel, then close remaining paths in a coordinated window. |
+| **Scope first** | The activity is **historic** (no attacker activity since the alert's last activity) and the access path is **open or cannot be ruled out** — at any stage, including a completed S4 exfiltration. | Run both tracks and rapid scoping (§5.6) **within the SOP-001 timebox**. Prepare the complete action bundle and approvals. Contain all identified paths in one coordinated window at the earliest trigger (§5.3); for S3/S4, **no later than the timebox** (Trigger E). Switch to contain-now the moment the activity becomes live. |
+| **No containment required** | The access path is **proven closed** (SOP-001 §7.4): every relevant mechanism was reset, revoked or removed after the attacker's last activity, and the change is verified (for example, automatic attack disruption has already revoked sessions and disabled the account). | Verify and record the closure (§11). Continue scoping and hand over to SOP-003. |
 
-**Why scope first when safe:** closing only one path can alert the attacker while leaving another route available. A stolen account may still be usable through an attacker-registered authentication method, an OAuth grant, another compromised identity, a second device or a cloud credential. Where harm is active, however, the risk of waiting outweighs the benefit of a complete initial scope: contain the known active path and continue scoping.
+**Why scope first when the activity is historic:** there is no race to win, so completeness wins. Closing only one path can alert the attacker while leaving another route available. A stolen account may still be usable through an attacker-registered authentication method, an OAuth grant, another compromised identity, a second device or a cloud credential. Where activity is live, the risk of waiting outweighs the benefit of a complete initial scope: contain the known active path and continue scoping.
+
+**Why scope first is still bounded:** "not active now" never proves "locked out". An idle refresh token or a known password produces no events until it is used. A historic S3/S4 case with an open access path is therefore contained by the deadline whether or not the owner has replied.
 
 **Timebox rule:** SOP-002 does not create a new SLA. Use the priority, stage and compressed verdict timebox assigned by SOP-001 §§8.3–8.4. Scoping must not silently extend that timebox. If the timebox expires, act on the known scope where the containment trigger and authority permit; otherwise escalate with the recommended action and unresolved questions.
 
@@ -109,10 +125,12 @@ Start both tracks as soon as the case is handed from SOP-001. Do not wait for Tr
 
 | Track | Owner and action | Questions to answer | Record |
 |---|---|---|---|
-| **A — Authorisation check** | Contact the accountable application, service or data owner and, where relevant, the affected user or change owner. Ask: *Was this activity expected, and what approved change, task or business process explains this exact activity?* Verify the person through an independent channel. | Is there a ticket, maintenance window, approved test, known application or documented business process? Does it explain the same identity, source, device, application, target, volume and time? | Person contacted, role, channel, identity verification, time asked, response, ticket/change reference and any mismatch. |
+| **A — Authorisation check** | Start at intake (SOP-001 §4); a human reply is the slowest dependency. **First**, check authorisation records yourself: change tickets, maintenance windows, test schedules, approved automation and app registrations. **Then** contact the accountable application, service or data owner and, where relevant, the affected user or change owner. If the user could be the actor (insider), contact the manager or data owner instead. Ask about the exact activity: *Was this activity expected, and what approved change, task or business process explains this exact activity?* Verify the person through an independent channel. | Is there a ticket, maintenance window, approved test, known application or documented business process? Does it explain the same identity, source, device, application, target, volume and time? | Person contacted, role, channel, identity verification, time asked, response, ticket/change reference and any mismatch. |
 | **B — Technical corroboration** | Run SOP-001 F2 in an independent data source. Establish whether the activity occurred, whether it succeeded or was blocked, and whether the source and behaviour are consistent with authorised use or attacker control. | Is the activity independently confirmed? What identity, device, application or resource did it reach? Is there evidence of token use, persistence, lateral movement, collection, exfiltration or impact? | Exact query, data source, UTC window, returned entities, key findings and confidence/rationale. |
 
 **Track A is not a substitute for Track B.** An owner saying “yes” is not sufficient if the activity's source, scope or behaviour does not match the claimed approval. A user saying “not me” is important evidence, but the analyst must still corroborate the event and verify the user's identity. A ticket is useful only when its scope and timing actually match the observed activity.
+
+**Silence versus a missing record:** an owner who has not replied is not evidence of anything. An approval record that governance requires for this kind of activity (scripted access from a cloud host, an app consent, an administrative change, a bulk export) — and that does not exist — **is** evidence that the activity was not approved. SOP-001 §6.4 defines how Q2 is resolved at the deadline.
 
 ### 5.3 Containment trigger — act at the earliest applicable point
 
@@ -122,10 +140,11 @@ Containment may begin when the **earliest** of the following triggers is met. Th
 |---|---|---|
 | **A — Confirmed unauthorised** | The accountable owner or verified affected user confirms the activity was not theirs or was not approved, and Track B supports that the described activity occurred. | Start containment. Do not wait for the end of the timebox merely to obtain a second owner response. Continue evidence collection and F1 classification. |
 | **B — High-confidence malicious corroboration** | Track B establishes high-confidence malicious control or activity: for example, a verified attacker-controlled source combined with unauthorised tooling, a clearly malicious action sequence, an attacker-created persistence mechanism, or confirmed data theft/destruction. | Start containment without waiting for the owner to confirm what the technical evidence already demonstrates. Record the evidence supporting the confidence judgement. |
-| **C — SOP-001 stage/outcome override** | Incident stage is **S4**, or outcome is **Ongoing at any stage**, and the activity has not been shown to be authorised. | **Contain now.** Start the narrowest authorised reversible action immediately. Do not wait for Track A, the compressed timebox or completion of §5.6 scoping. This implements SOP-001 §8.6; it is not a new or later trigger. |
-| **D — Live S3 spread** | S3 scope shows active lateral movement, expanding collection, new compromised entities or another credible sign that the blast radius is still growing. | Contain the active spread path on available evidence; continue scoping and owner contact in parallel. Do not use “limited patience” as a reason to let observed spread continue. |
+| **C — Live-activity override (SOP-001 §8.6)** | The activity is **live** at any stage, it is **visible in the alert's own evidence** (SOP-001 F2 step 0 — never on a title alone), and it has not been shown to be authorised. | **Contain now.** Start the narrowest authorised reversible action immediately. Do not wait for Track A, the compressed timebox or completion of §5.6 scoping. This implements the SOP-001 §8.6 parallel-containment trigger. |
+| **D — Live S3 spread** | S3 scope shows active lateral movement, expanding collection, new compromised entities or another credible sign that the scope of compromise is still growing. | Contain the active spread path on available evidence; continue scoping and owner contact in parallel. Do not use “limited patience” as a reason to let observed spread continue. |
+| **E — Deadline with an open access path** | The activity is **historic S3 or S4**, Q1 is confirmed (it happened), the access path is open or cannot be ruled out, and the SOP-001 timebox expires with no earlier trigger. | Contain the identified paths in one coordinated window (§5.7) on the available evidence, within authority. Resolve Q2 per SOP-001 §6.4: a missing required record means not authorised; otherwise escalate as suspected TP. For **historic S1/S2** at the deadline, escalate as suspected TP with the action bundle prepared, and contain when a trigger is met. If Q1 itself is inconclusive, escalate; do not contain on silence. |
 
-**Important boundary:** stage alone does not prove malicious intent and does not overturn confirmed authorisation. The S4/Ongoing override applies where activity has **not yet been shown to be authorised**. If credible authorisation is already established and the technical evidence matches it, continue SOP-001 classification and resolve any remaining contradictions before taking precautionary action, unless new evidence shows the approval is false or compromised.
+**Important boundary:** stage alone does not prove malicious intent, does not overturn confirmed authorisation, and does **not** trigger containment before the verdict — liveness does (Trigger C). Trigger C applies only to live activity that has **not yet been shown to be authorised**. If credible authorisation is already established and the technical evidence matches it, continue SOP-001 classification and resolve any remaining contradictions before taking precautionary action, unless new evidence shows the approval is false or compromised.
 
 ### 5.4 Stage determines how long the SOC may wait for authorisation
 
@@ -134,16 +153,21 @@ Use the stage and timebox already calculated by SOP-001. This table does not int
 | Stage / outcome | Owner-response posture | At timebox expiry |
 |---|---|---|
 | **S1 — Approach** | Wait within the SOP-001 timebox while Track B checks whether the attempt succeeded. Do not contain solely because an owner has not replied. | No response and no high-confidence malicious corroboration: escalate or continue the SOP-001 decision path; do not infer unauthorised activity from silence. If a success is found, re-band under SOP-001. |
-| **S2 — Foothold** | Wait only within the compressed SOP-001 timebox. Check the access gained and whether it is currently being used. | No response: escalate as suspected TP where SOP-001 requires it. Contain earlier if Track B establishes high-confidence malicious use or the outcome becomes Ongoing. |
-| **S3 — Expansion** | Limited patience. Prioritise active-spread evidence and prepare the containment bundle while owner contact continues. | If scope shows ongoing spread or expanding collection, contain the known spread path. If spread is not active and evidence remains inconclusive, escalate; silence alone is not a verdict. |
-| **S4 — Objective** | No owner-response wait where the SOP-001 §8.6 trigger applies. | Contain now on the known evidence and authority; reconcile the action when authorisation is resolved. |
-| **Ongoing at any stage** | No owner-response wait where the activity is still ongoing and has not been shown to be authorised. | Contain now under SOP-001 §8.6. Continue the authorisation check and investigation in parallel. |
+| **S2 — Foothold** | Wait only within the compressed SOP-001 timebox. Check the access gained and whether it is currently being used. | No response: escalate as suspected TP where SOP-001 requires it. Contain earlier if Track B establishes high-confidence malicious use or the activity becomes live. |
+| **S3 — Expansion** | Limited patience. Prioritise active-spread evidence and prepare the containment bundle while owner contact continues. | Live spread: contain the known spread path (Trigger D). Historic, Q1 confirmed, access path open: contain the identified paths (Trigger E). If Q1 itself remains inconclusive, escalate; silence alone is not a verdict. |
+| **S4 — Objective, live** | No owner-response wait. Contain now (Trigger C). | Not applicable: containment has already started. Reconcile the action when authorisation is resolved. |
+| **S4 — Objective, historic** | Bounded wait within the compressed SOP-001 timebox while rapid scoping (§5.6) finds persistence. Contain earlier on Trigger A or B. | Contain the identified paths in one coordinated window (Trigger E). Resolve Q2 per SOP-001 §6.4. Record the data-exposure awareness time and notify per §12. |
+| **Live at any stage** | No owner-response wait where the activity is live and has not been shown to be authorised. | Contain now under SOP-001 §8.6. Continue the authorisation check and investigation in parallel. |
 
 ### 5.5 Why reversible-first — reversibility asymmetry
 
 A narrowly scoped reversible action against activity later confirmed as authorised may cause temporary inconvenience: the user reauthenticates, the device is released, or a network rule is removed. Failing to interrupt live malicious activity may cause irreversible loss: data leaves the tenant, files are encrypted, credentials are abused or an attacker reaches Tier 0.
 
-Where the cost of waiting is materially greater than the cost of a controlled reversible action, the SOC may act under the suspected-TP or parallel-containment conditions above. This principle has four limits:
+Where the cost of waiting is materially greater than the cost of a controlled reversible action, the SOC may act under the suspected-TP or parallel-containment conditions above.
+
+Reversibility asymmetry justifies **speed** only while harm is accruing — that is, while the activity is live. Once the activity is historic, the asymmetry that remains is the open access path: it justifies containing **by the deadline**, not containing before scoping.
+
+This principle has four limits:
 
 1. It applies only to actions permitted by the authority matrix, the incident response plan and the applicable client rules of engagement.
 2. It does not authorise destructive or irreversible actions before a confirmed TP and the required approvals.
@@ -158,8 +182,8 @@ Scoping answers C2 (§6): **what must be cut so the attacker cannot simply move 
 |---|---|---|
 | **S1 — Approach** | Forward: determine whether the attempt or delivery succeeded (for example, sign-in after failures, click after delivery). | Is there a successful foothold or only a blocked/failed attempt? Do not contain a blocked event without an active path or follow-on evidence. |
 | **S2 — Foothold** | Forward, then back: establish what the access reached, then how it was obtained. | Which session, credential, method, token, app grant or persistence mechanism must be cut? |
-| **S3 — Expansion** | Back and out: enumerate the identities, hosts, applications and data touched since first activity. | Is the blast radius still growing? If live spread is evidenced, contain the spread path without waiting for scope to become exhaustive. |
-| **S4 — Objective** | Backward: reconstruct entry and persistence while impact is assessed. | Contain the active objective path in parallel; do not delay the first reversible action for root-cause completeness. |
+| **S3 — Expansion** | Back and out: enumerate the identities, hosts, applications and data touched since first activity. | Is the scope of compromise still growing? If live spread is evidenced, contain the spread path without waiting for scope to become exhaustive. If historic, complete the persistence checks and contain in one coordinated window. |
+| **S4 — Objective** | Backward: reconstruct entry and persistence while impact is assessed. | **Live:** contain the active objective path in parallel; do not delay the first reversible action for root-cause completeness. **Historic:** complete the access-enabling persistence checks (item 4 below) before the coordinated window, within the timebox. |
 
 1. **Entities:** extract every entity already observed and every linked entity discovered during F2:
    - identities: UPN, `AccountObjectId`, SID, privileged role, service account and cloud IAM principal;
@@ -229,7 +253,8 @@ Answer these questions in order. They turn the scope into a defensible action pl
 
 | # | Decision question | Required reasoning |
 |---|---|---|
-| **C1** | **Is the activity active or able to spread?** Consider ongoing C2, lateral movement, a live or reusable session, active collection/exfiltration, encryption, malicious email still available to recipients, valid stolen credentials, attacker-controlled persistence or expanding scope. | If **no**, and the event is isolated, blocked or stale with no remaining access path, containment may not be necessary. Record why and follow SOP-001/SOP-003 as appropriate. If **yes**, select contain-now or scope-first using §5.1. |
+| **C1a** | **Is the activity live?** Attacker-attributed activity after the alert's last activity (SOP-001 §7.4): ongoing C2, a session in use, token refreshes from attacker sources, active collection/exfiltration, encryption, spreading lateral movement, a malicious email still being clicked. | **Yes** → contain now (Trigger C). **No** → the activity is historic; answer C1b. |
+| **C1b** | **Is the access path open?** A known credential not reset, sessions not revoked, attacker-created persistence still present (authentication method, OAuth grant, app credential, mailbox rule or forwarding), a device foothold not remediated, malicious email still in mailboxes. | **Open or cannot be ruled out** → scope first; contain at the earliest trigger (§5.3). **Proven closed** → containment is not required; record why and hand to SOP-003. |
 | **C2** | **What must be cut?** Use §5.6 to identify every known path: identity, session, device, application, email, network, cloud resource, credential and access-enabling persistence. | Select an action bundle that closes the paths, not merely the alert's first entity. Isolating a laptop does not close a stolen cloud session; revoking a session does not remove an attacker-added authentication method or OAuth grant. |
 | **C3** | **What is the blast radius of each action?** Consider business service, dependencies, privileged operations, customer impact, geographic scope and the possibility of blocking legitimate traffic. | Prefer the narrowest effective action. Tier 0/1 actions require the owner/incident command approvals in §7 unless an explicitly pre-approved emergency authority applies. |
 | **C4** | **Is the action reversible, and what evidence must be preserved first?** | Reversible actions may be used on a suspected TP when the trigger and authority permit. Irreversible/destructive actions (for example, wipe, hard-delete, account deletion or permanent key destruction) require a confirmed TP and the approvals in §7. Preserve the original state before changing it. |
@@ -239,18 +264,22 @@ Answer these questions in order. They turn the scope into a defensible action pl
 
 ```mermaid
 flowchart TD
-    A["SOP-001 handover / automated action"] --> B["Open Track A: authorisation and Track B: technical corroboration"]
-    B --> C{"SOP-001 §8.6 trigger?\nS4 or Ongoing, not shown authorised"}
-    C -- "Yes" --> D["CONTAIN NOW\nNarrowest authorised reversible action"]
-    C -- "No" --> E{"Earlier trigger?\nUnauthorised confirmation / high-confidence evidence / live S3 spread"}
-    E -- "Yes" --> F["Select contain-now or scope-first"]
-    E -- "No" --> G["Scope first within SOP-001 timebox"]
-    G --> H{"Timebox expired?"}
-    H -- "No" --> B
-    H -- "Yes" --> I["Escalate if unresolved; do not infer malice from silence"]
-    D --> J["Continue scoping and prepare remaining action bundle"]
-    F --> J
-    J --> K["C1–C5: activity, paths, blast radius, reversibility, authority"]
+    A["SOP-001 handover / automated action"] --> B["Track A (started at intake) and<br/>Track B (technical corroboration) in parallel"]
+    B --> C{"C1a: Is the activity LIVE?<br/>(visible in alert evidence,<br/>not shown authorised)"}
+    C -- "Yes" --> D["CONTAIN NOW (Trigger C)<br/>Narrowest authorised reversible action"]
+    C -- "No: historic" --> E{"C1b: Is the access path open?"}
+    E -- "Proven closed" --> NC["No containment required<br/>Verify the closure → SOP-003"]
+    E -- "Open / cannot rule out" --> G["SCOPE FIRST within SOP-001 timebox<br/>Prepare the action bundle"]
+    G --> T{"Trigger A, B or D met?"}
+    T -- "Yes" --> J["Contain the identified paths"]
+    T -- "No" --> H{"Timebox expired?"}
+    H -- "No: re-check liveness" --> B
+    H -- "Yes: S3/S4 and Q1 confirmed" --> TE["Trigger E: contain the identified paths"]
+    H -- "Yes: S1/S2 or Q1 inconclusive" --> I["Escalate as suspected TP with the action bundle<br/>Do not infer malice from silence"]
+    D --> J2["Continue scoping and prepare the remaining actions"]
+    TE --> K
+    J --> K
+    J2 --> K["C2–C5: paths, blast radius, reversibility, authority"]
     K --> L{"Within authority and action justified?"}
     L -- "Yes" --> M["Coordinated containment window"]
     L -- "No" --> N["Escalate with action recommendation"]
@@ -437,7 +466,7 @@ An automated containment action may be attached to a custom rule **only if all**
 
 ## 10. Evidence before and during containment
 
-Containment must be auditable and must not destroy evidence unnecessarily. The order is **preserve what can be captured quickly, contain active harm, then complete the evidence collection**. Never delay an urgent S4/Ongoing containment action merely to collect a full forensic package.
+Containment must be auditable and must not destroy evidence unnecessarily. The order is **preserve what can be captured quickly, contain active harm, then complete the evidence collection**. Never delay a live (contain-now) containment action merely to collect a full forensic package. For historic cases in scope-first mode, capture the evidence before the coordinated window opens.
 
 1. **Capture the minimum pre-action facts:** entity identifiers, source IPs, session/application IDs, alert/evidence screenshots or exports, UTC time, relevant query results and current account/device/application state.
 2. **Investigation package:** collect the Defender investigation package before or immediately after endpoint isolation when available and when doing so will not materially delay containment. Confirm that the package request completed; a queued request is not a completed collection.
@@ -529,6 +558,7 @@ If the attacker uses a different source, pivot on the identity and application w
 | Asset / application / data owner | On every 🔔 or 🔴 action; sooner for P1 or active-harm cases where practical | What was contained, why, expected business impact, affected scope, approval needed and contact route |
 | Affected user | After identity containment, through a verified out-of-band channel (§8.1) | Account action taken, expected reauthentication, how to validate genuine IT contact and what the user must not do |
 | Incident commander / IR lead | Every P1, every Tier 0/1 action, any emergency override or authority exception | Current stage/outcome, scope, actions, verification, service impact, decisions required and unresolved risks |
+| DPO / legal / privacy function | As soon as F2 shows personal or regulated data may have left organisational control (suspected or confirmed) | What data, whose, how much, when it left, the **data-exposure awareness time (UTC)** and containment status. The SOC records the awareness time; the notification decision (for example, UK GDPR reporting to the ICO within 72 hours of becoming aware, where required) belongs to this function. |
 | IT operations / network / cloud / identity team | When their control or service action is required | Exact target, action requested, change/incident reference, execution owner, urgency, rollback and verification criteria |
 | Client (MSSP) | Within the contract notification SLA | Incident scope, containment status, approvals, impact and next update; see §13 |
 
@@ -553,12 +583,16 @@ Add the following block to the case file. Use UTC for all timestamps. Do not lea
 HANDOVER:
   SOP-001 version: <...>
   Incident ID: <...>
-  Verdict status: <TP | suspected TP | pending | BP/FP review>
+  Verdict status: <TP | suspected TP (authorisation pending) | BP/FP review>
   Priority / severity / asset tier: <P1-P4> / <...> / <Tier 0-3>
-  Stage / outcome: <S1-S4> / <Ongoing | Succeeded | Blocked | Failed | N/A>
+  Stage: claimed <S1-S4> -> confirmed <S1-S4>
+  Outcome: <Succeeded | Blocked | Failed | N/A>
+  Liveness: <live | historic> — checked at <UTC> — evidence: <...>
+  Access path: <open | cannot be ruled out | proven closed> — evidence: <...>
+  Track A started: <UTC>
   SOP-001 timebox deadline: <UTC>
 
-MODE: <contain now | scope first> — reason: <...>
+MODE: <contain now | scope first | no containment required> — reason: <...>
 
 TRACK A — AUTHORISATION:
   Owner/user contacted: <name or role>
@@ -574,7 +608,8 @@ TRACK B — TECHNICAL CORROBORATION:
   Outcome evidence: <...>
 
 CONTAINMENT TRIGGER:
-  <A owner-confirmed-unauthorised | B high-confidence-malicious | C SOP-001 S4/Ongoing override | D live S3 spread | none>
+  <A owner-confirmed-unauthorised | B high-confidence-malicious | C live-activity override |
+   D live S3 spread | E deadline with open access path | none>
   Trigger time: <UTC>
   Parallel containment: <yes/no> — reason: <...>
 
@@ -592,7 +627,8 @@ SCOPE:
   Queries and result references: <...>
 
 CONTAINMENT DECISION:
-  C1 active or able to spread: <yes/no + evidence>
+  C1a live: <yes/no + evidence>
+  C1b access path open: <open / cannot be ruled out / proven closed + evidence>
   C2 paths to cut: <...>
   C3 blast radius / business impact: <...>
   C4 reversible / evidence captured first: <...>
@@ -630,6 +666,12 @@ VERIFICATION:
 COMMUNICATION:
   <who / role / when UTC / channel / message / response>
 
+DATA EXPOSURE:
+  Status: <none | suspected | confirmed>
+  Data involved: <type / owner / volume, or unknown>
+  Awareness time: <UTC>
+  DPO / legal / privacy notified: <who / UTC / channel, or N/A>
+
 RECONCILIATION:
   <pending | confirmed TP — retain containment and hand to SOP-003 |
    authorised — SOP-001 BP and controlled restoration |
@@ -638,7 +680,7 @@ RECONCILIATION:
   Evidence / approval / restored state: <...>
   Non-reversible consequences (for example, forced reauthentication): <...>
 
-METHOD: SOP-002 v1.3 (with SOP-001 v1.1)
+METHOD: SOP-002 v1.4 (with SOP-001 v1.2)
 ```
 
 ## 15. References
@@ -683,3 +725,4 @@ METHOD: SOP-002 v1.3 (with SOP-001 v1.1)
 | 1.1 | 2026-11-22 | Vince-SecOperations | Added containment ladder with executing team per rung, active-harm override and Defender isolation-exclusion controls; added ladder rung to the case record. |
 | 1.2 | 2026-11-27 | Vince-SecOperations | From CASE-15 lessons: added contain-now vs scope-first, rapid scoping, coordinated containment window, persistence checks, privileged-identity authority, hybrid/cloud identity controls, evidence export, identity verification and expanded case record. |
 | 1.3 | 2026-12-11 | Vince-SecOperations | Consolidated the 1.2 operational controls with the 2026-12-11 two-track authorisation/corroboration model, earliest-trigger logic, stage-driven owner-response posture, reversible-first parallel containment, verification and reconciliation. Aligned the S4/Ongoing timing explicitly with SOP-001 §8.6; clarified that owner silence alone does not prove malicious activity; expanded cloud application/OAuth and workload paths; corrected token/session verification to account for application behaviour and Continuous Access Evaluation; made log-retention and RBAC checks configuration-dependent; expanded evidence, automation and case-record requirements. |
+| 1.4 | 2026-12-11 | Vince-SecOperations | Aligned with SOP-001 v1.2. Containment before the verdict is now keyed on **liveness**, not stage: Trigger C fires on live activity visible in the alert's own evidence; historic activity at any stage, including completed S4 exfiltration, is scoped first. Added Trigger E (deadline with an open access path for historic S3/S4), the "no containment required" mode for a proven-closed access path, and the split of C1 into C1a (live?) and C1b (access path open?). Split S4 into live and historic in §5.4. Track A starts at intake with a records check, an insider caveat, and the rule that silence is not evidence but a missing required record is. Clarified that blast radius means the impact of the containment action. Added the DPO / legal / privacy row and data-exposure awareness time (§12, §14). Expanded the handover contract and case record. Rewrote the §6.1 flow. |
