@@ -4,7 +4,7 @@
 |---|---|
 | **SOP ID** | SOP-001 |
 | **Title** | Alert and Incident Triage: Verdict, Corroboration, Stage and Prioritisation |
-| **Version** | 1.2 |
+| **Version** | 1.3 |
 | **Status** | Active |
 | **Owner** | Vince-SecOperations |
 | **Effective date** | 2026-12-11 |
@@ -456,6 +456,7 @@ In both cases the verdict discipline is unchanged: you still resolve Q2 and reco
 5. **A stage floor never relaxes after the fact.** If the stage was re-banded upward during F2 (a success found on an S1 alert), the higher floor and compressed timebox apply from the moment of re-banding, not retrospectively.
 6. **Q2 still pending at the deadline:** resolve it per §6.4 (a missing required record means not authorised) or escalate as suspected TP. **Never close as benign positive without proof.**
 7. **Record the data-exposure awareness time** (UTC) as soon as F2 shows data left organisational control, and notify the DPO / legal / privacy function per SOP-002 §12. The SOC records the time; the notification decision belongs to them.
+8. **Escalation runs in parallel; it never pauses the work.** Escalate for any of three reasons: (a) **priority** — every P1 is notified to the IR lead / incident commander at acknowledgement (SOP-002 §12); (b) **authority** — a containment action you need is above your level in the SOP-002 §7 authority matrix; (c) **time** — the timebox expires without a verdict (rule 3). Keep scoping while you wait. Hold back only the specific action that needs approval, never the actions you are already authorised to take.
 
 ### 8.6 Containment before or without a finalised verdict (the parallel-containment trigger)
 
@@ -483,6 +484,32 @@ Two F2 facts decide this (§7.4): **liveness** decides *when*, and the **access 
 
 > Containment before the verdict is a *sequencing* decision, not a skip. F1 still runs to a recorded verdict. Execution, authority and verification are governed by SOP-002.
 
+### 8.7 Scoping and the clock
+
+Scoping happens in two phases with different clocks:
+
+| Phase | Question | Clock |
+|---|---|---|
+| **Must-cut scoping** | *What must be cut so containment is complete?* Attacker sessions and sources, other identities using the same infrastructure, access-enabling persistence (§7.4; SOP-002 §5.6). | **Inside the timebox.** For live activity it runs alongside containment. For historic S3/S4 activity it runs before the coordinated window, which opens no later than the deadline. Keep the queries pre-written so it fits. |
+| **Magnitude scoping** | *How big is this?* Data touched, duration, other victims, how they got in. | **After containment**, with no triage deadline. The IR lead sets the update cadence; the results feed SOP-003 and the DPO / legal decision. |
+
+Scoping never silently extends the timebox. If must-cut scoping is not finished at the deadline, contain the paths identified so far and keep scoping (SOP-002 §5.1).
+
+### 8.8 Clock metrics recorded per case
+
+Every metric is measured from **alert creation** (except TTD and TTV), so the numbers stay meaningful when containment happens before the verdict.
+
+| Metric | Measured from → to | What it tells you |
+|---|---|---|
+| **Time to detect (TTD)** | First malicious activity → alert created | Detection coverage and rule frequency |
+| **Time to acknowledge (TTA)** | Alert created → analyst assigned | Queue health; the mean across cases is MTTA |
+| **Time to verdict (TTV)** | Analyst assigned → classification set | Triage efficiency; includes the wait for Q2 |
+| **Time to contain (TTC)** | Alert created → containment **verified** (SOP-002 §11) | How long the attacker kept a usable path after detection; the mean is MTTC |
+| **Time to resolve (TTR)** | Alert created → incident resolved (after SOP-003 handover, or closure) | End-to-end response; the mean is usually what organisations report as MTTR |
+| **Deadline met** | Verdict-or-escalate and containment versus the SOP-001 deadline | Yes / No, with the reason if No |
+
+> v1.0 measured TTR from "classification set → containment or closure". Since v1.2, containment can happen before classification, so TTR and the new TTC are measured from alert creation.
+
 ---
 
 ## 9. Closing note standard
@@ -502,7 +529,8 @@ DATA EXPOSURE: <none | suspected | confirmed> — awareness time <UTC>; DPO/lega
 EVIDENCE: <independent source(s) and key finding, one line each>
 ROOT CAUSE / AUTHORISATION REF: <for FP: what the rule matched and why; for BP: ticket/schedule reference>
 FOLLOW-UP: <tuning change | exclusion | telemetry gap | escalated to Tier 2/IR | SOP-002 | none>
-METHOD: SOP-001 v1.2 (F1, F2, F3 + attack-stage lens)
+CLOCK: TTD <..> · TTA <..> · TTV <..> · TTC <..> · TTR <..> · deadline met <Y/N + reason>
+METHOD: SOP-001 v1.3 (F1, F2, F3 + attack-stage lens)
 ```
 
 ---
@@ -527,3 +555,4 @@ METHOD: SOP-001 v1.2 (F1, F2, F3 + attack-stage lens)
 | 1.0 | 2026-11-22 | Vince-SecOperations | Initial release: F1 Verdict Test, F2 Pivot & Corroborate, F3 Triage Clock |
 | 1.1 | 2026-12-11 | Vince-SecOperations | Added the attack-stage lens (S1–S4): stage model (§5), pivot direction by stage (§7.3), stage drivers — priority floor + timebox compression (§8.3), parallel containment (§8.6), and a STAGE line in the closing note. Removed the "late kill-chain stage" modifier from §8.2. Renumbered F1/F2/F3 to §6/§7/§8. |
 | 1.2 | 2026-12-11 | Vince-SecOperations | Separated four judgements: stage, authorisation, liveness, access path (§1.1). Added analyst quick card (§4.1). Claimed vs confirmed stage; incident stage = latest corroborated band (§5.3–5.4). Q2 "Pending" branch, three routes to resolve Q2, silence vs missing required record, insider caveat (§6.1–6.4). Recording a pending verdict in Defender XDR (§6.5). Liveness and access-path checks with KQL templates (§7.4). Containment before the verdict keyed on liveness, not stage; historic S3/S4 with open access path contained at the earliest trigger or timebox expiry (§8.6). S4 split into live and historic; data-exposure awareness time and regulatory clock (§8.3, §8.5). "Blast radius" in S3 replaced by "scope of compromise". Track A launched at intake (§4). Closing note expanded. |
+| 1.3 | 2026-12-11 | Vince-SecOperations | Restored the per-case clock metrics dropped in v1.1, now §8.8, and added Time to contain (TTC). TTR and TTC are measured from alert creation so they stay valid when containment precedes the verdict. Added §8.7 (must-cut scoping inside the timebox, magnitude scoping after containment) and §8.5 rule 8 (escalation runs in parallel, for priority, authority or time). Added a CLOCK line to the closing note. |
