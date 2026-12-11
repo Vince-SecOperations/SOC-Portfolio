@@ -1,0 +1,281 @@
+// =====================================================================================
+// SCOPE-01 — Cloud identity compromise: scoping pack (Microsoft Defender XDR Advanced Hunting)
+// Case 16 — Identity-Led Cloud Data Extortion
+// Method: SOP-001 v1.3 §7.4 (liveness, access path) · SOP-002 v1.4 §5.6 (rapid scoping)
+// =====================================================================================
+//
+// TWO PHASES — the order matters
+//   PHASE 1  MUST-CUT  (Q1–Q5)  Before the coordinated containment window, inside the SOP-001
+//                               timebox. Question: "What must be cut so containment is complete?"
+//                               Pre-written queries are what make a 15-minute scope-first realistic.
+//   PHASE 2  MAGNITUDE (Q6–Q11) After containment. Question: "How big is this?" Feeds SOP-003,
+//                               the DPO/legal notification decision and the case report.
+//
+// ITERATE  Every new IP, SessionId, account or app found becomes a parameter. Add it and re-run
+//          Q1–Q5. Scoping is provisionally complete when a full round finds nothing new.
+//
+// LIMITS   Advanced Hunting keeps ~30 days, so the baseline and the scope window must both fit
+//          inside it; export anything you need to keep. Each query is self-contained: select ONE
+//          query and run it. Confirm column names in the Schema tab before relying on a result.
+//          EntraIdSignInEvents holds interactive AND non-interactive sign-ins (no device-code field).
+//
+// PARAMETERS (Case 16 values; replace for other cases)
+//   account_id   5c959651-b64d-49b3-b0c5-8142fc8e2862      compromised identity (AccountObjectId)
+//   upn          <support@your-tenant.onmicrosoft.com>     its UPN
+//   attacker_ips 136.111.158.86                           confirmed attacker source (DR-04)
+//   candidates   2a0b:f4c0:16c:11::1                       flagged in incident 31 — UNPROVEN; Q1/Q2
+//                                                          decide whether it joins attacker_ips
+//   first_bad    earliest known malicious activity, in UTC (from the DR-04 alert)
+// =====================================================================================
+
+
+// -------------------------------------------------------------------------------------
+// PHASE 1 — MUST-CUT (before containment, inside the timebox)
+// -------------------------------------------------------------------------------------
+
+// Q1 — SESSION PIVOT: every IP that used the attacker's sessions.
+// The most reliable way to find "hidden" attacker infrastructure. A SessionId follows the
+// sign-in session across token refreshes, so the same SessionId appearing from another IP is
+// the attacker roaming (VPN, proxy, second VM) or replaying the token elsewhere.
+// Read: any IPAddress here that is NOT in attacker_ips is new attacker infrastructure → add it.
+let account_id   = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let attacker_ips = dynamic(["136.111.158.86"]);
+let first_bad    = datetime(2026-12-09 00:00:00);   // set exactly, UTC
+let scope_start  = first_bad - 7d;
+let bad_sessions = EntraIdSignInEvents
+    | where Timestamp >= scope_start
+    | where AccountObjectId == account_id
+    | where set_has_element(attacker_ips, IPAddress) and isnotempty(SessionId)
+    | distinct SessionId;
+EntraIdSignInEvents
+| where Timestamp >= scope_start
+| where SessionId in (bad_sessions)
+| summarize Events = count(), Successes = countif(ErrorCode == 0),
+            NonInteractive = countif(LogonType has "nonInteractive"),
+            Accounts = make_set(AccountUpn, 5), UserAgents = make_set(UserAgent, 5),
+            Apps = make_set(Application, 10), First = min(Timestamp), Last = max(Timestamp)
+    by SessionId, IPAddress, Country
+| order by SessionId asc, First asc
+
+
+// Q2 — BASELINE OUTLIERS: every sign-in for the identity from a network it had never used.
+// Catches attacker sources that never shared a SessionId (fresh sign-ins with the stolen password).
+// The baseline ends BEFORE the scope window so attacker activity cannot contaminate it.
+// Networks are grouped as /24 (IPv4) and /64 (IPv6).
+// Read: successes from an unknown network = candidate attacker source → confirm (UA, device,
+// time next to known attacker activity, owner confirmation) → add to attacker_ips.
+let account_id  = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let first_bad   = datetime(2026-12-09 00:00:00);
+let scope_start = first_bad - 7d;
+let known_nets = EntraIdSignInEvents
+    | where Timestamp between (ago(30d) .. scope_start)
+    | where AccountObjectId == account_id and ErrorCode == 0
+    | extend Net = iff(IPAddress contains ":", parse_ipv6_mask(IPAddress, 64), format_ipv4_mask(IPAddress, 24))
+    | distinct Net;
+EntraIdSignInEvents
+| where Timestamp >= scope_start
+| where AccountObjectId == account_id
+| extend Net = iff(IPAddress contains ":", parse_ipv6_mask(IPAddress, 64), format_ipv4_mask(IPAddress, 24))
+| where Net !in (known_nets)
+| summarize Attempts = count(), Successes = countif(ErrorCode == 0),
+            NonInteractive = countif(LogonType has "nonInteractive"),
+            Sessions = make_set(SessionId, 20), UserAgents = make_set(UserAgent, 5),
+            Apps = make_set(Application, 10), Countries = make_set(Country, 5),
+            First = min(Timestamp), Last = max(Timestamp)
+    by IPAddress, Net, IsManaged
+| order by First asc
+// Note: a lab identity with few sign-ins has a thin baseline, so more legitimate rows appear.
+// In production, a 30-day baseline is usually enough to make attacker sources stand out.
+
+
+// Q3 — TENANT-WIDE SOURCE PIVOT: who ELSE signed in from the attacker's networks or tooling?
+// One stolen password is rarely the only one. Other accounts here mean other compromised
+// identities, and each one has its own access path to cut.
+let attacker_ips = dynamic(["136.111.158.86"]);
+let attacker_ua  = "python-requests";
+let first_bad    = datetime(2026-12-09 00:00:00);
+let scope_start  = first_bad - 7d;
+let attacker_nets = print ip = attacker_ips
+    | mv-expand ip to typeof(string)
+    | extend Net = iff(ip contains ":", parse_ipv6_mask(ip, 64), format_ipv4_mask(ip, 24))
+    | distinct Net;
+EntraIdSignInEvents
+| where Timestamp >= scope_start
+| extend Net = iff(IPAddress contains ":", parse_ipv6_mask(IPAddress, 64), format_ipv4_mask(IPAddress, 24))
+| where Net in (attacker_nets) or UserAgent has attacker_ua
+| summarize Attempts = count(), Successes = countif(ErrorCode == 0),
+            IPs = make_set(IPAddress, 20), Apps = make_set(Application, 10),
+            First = min(Timestamp), Last = max(Timestamp)
+    by AccountUpn, AccountObjectId
+| order by Successes desc
+
+
+// Q4 — ACCESS-ENABLING PERSISTENCE: what did the attacker leave behind?
+// These are the paths that survive a password reset and session revocation: mailbox rules,
+// forwarding, delegation, app consent, new authentication methods, role changes.
+// Covers actions BY the identity, and actions whose target mentions it.
+// Read: anything created during the attack window and still present goes into the
+// containment bundle (SOP-002 §5.7).
+let account_id  = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let upn         = "<support@your-tenant.onmicrosoft.com>";
+let first_bad   = datetime(2026-12-09 00:00:00);
+let scope_start = first_bad - 7d;
+let persistence_actions = dynamic([
+    "New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox",
+    "Add-MailboxPermission", "Add-RecipientPermission", "Set-MailboxJunkEmailConfiguration",
+    "Consent to application.", "Add delegated permission grant.",
+    "Add app role assignment to service principal.", "Add service principal.",
+    "Add application.", "Update application – Certificates and secrets management ",
+    "User registered security info", "User registered all required security info",
+    "Reset user password.", "Change user password.", "Add member to role.", "Update user."]);
+CloudAppEvents
+| where Timestamp >= scope_start
+| where ActionType in (persistence_actions)
+| where AccountObjectId == account_id or tostring(RawEventData) has upn or tostring(RawEventData) has account_id
+| project Timestamp, Application, ActionType, AccountDisplayName, IPAddress, UserAgent,
+          ObjectName, ActivityObjects, RawEventData
+| order by Timestamp asc
+// If none of the Entra rows (consent, security info, role) ever return in your tenant, check
+// whether Entra directory audit reaches CloudAppEvents at all: run Q4b. If it does not, check
+// Entra admin centre → Audit logs for the same window (or AuditLogs once Sentinel is connected).
+// That is a telemetry gap to record, not a clean result.
+
+
+// Q4b — COVERAGE CHECK: which applications and actions actually reach CloudAppEvents here?
+let account_id = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+CloudAppEvents
+| where Timestamp > ago(30d)
+| where AccountObjectId == account_id
+| summarize Events = count(), First = min(Timestamp), Last = max(Timestamp) by Application, ActionType
+| order by Application asc, Events desc
+
+
+// Q5 — ACCESS PATH STATE: has anything already closed the path since the attacker's last activity?
+// The last-password-change column shows whether the known password still works. Pair it with
+// Q1/Q2: a password unchanged since the attacker's last activity = path OPEN.
+// Then check Entra admin centre → user → Authentication methods and Audit logs for a revoke.
+let account_id = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+EntraIdSignInEvents
+| where Timestamp > ago(30d)
+| where AccountObjectId == account_id
+| summarize arg_max(Timestamp, LastPasswordChangeTimestamp, IPAddress, Application)
+// If LastPasswordChangeTimestamp is not in your schema, read "Last password change" on the
+// user in Entra admin centre instead.
+// Defender alternative: Incidents → the user entity page shows the account state, risk level
+// and any automatic attack disruption action (Action Center) that already revoked or disabled.
+
+
+// -------------------------------------------------------------------------------------
+// PHASE 2 — MAGNITUDE (after containment)
+// -------------------------------------------------------------------------------------
+
+// Q6 — WHAT THEY TOUCHED: every action from attacker sources or tooling.
+// Files downloaded/accessed/synced, mail accessed (MailItemsAccessed needs audit premium; E5
+// has it), searches, sharing links created. This is the input to the DPO's question:
+// "what data, whose, how much?"
+let account_id   = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let attacker_ips = dynamic(["136.111.158.86"]);
+let attacker_ua  = "python-requests";
+let first_bad    = datetime(2026-12-09 00:00:00);
+let scope_start  = first_bad - 7d;
+CloudAppEvents
+| where Timestamp >= scope_start
+| where AccountObjectId == account_id
+| where IPAddress in (attacker_ips) or UserAgent has attacker_ua
+| summarize Count = count(), Objects = make_set(ObjectName, 100),
+            First = min(Timestamp), Last = max(Timestamp)
+    by Application, ActionType, IPAddress
+| order by First asc
+
+
+// Q7 — CLOUD-ACTIVITY SOURCE PIVOT: same hosting provider, anonymous proxies, same tooling.
+// EntraIdSignInEvents has no ISP column; CloudAppEvents does. Find the attacker IP's ISP, then
+// look for other activity from that provider, from anonymous proxies, or with the same UA.
+// Noisy by design (cloud providers also host legitimate services): review, don't auto-add.
+let attacker_ips = dynamic(["136.111.158.86"]);
+let attacker_ua  = "python-requests";
+let first_bad    = datetime(2026-12-09 00:00:00);
+let scope_start  = first_bad - 7d;
+let attacker_isps = CloudAppEvents
+    | where Timestamp >= scope_start and IPAddress in (attacker_ips)
+    | distinct Isp;
+CloudAppEvents
+| where Timestamp >= scope_start
+| where Isp in (attacker_isps) or IsAnonymousProxy == true or UserAgent has attacker_ua
+| summarize Events = count(), Actions = make_set(ActionType, 20), UserAgents = make_set(UserAgent, 5),
+            First = min(Timestamp), Last = max(Timestamp)
+    by AccountDisplayName, AccountObjectId, IPAddress, Isp, IsAnonymousProxy
+| order by First asc
+
+
+// Q8 — RISK SIGNALS: Entra ID Protection's view of the same sign-ins.
+// In Defender XDR, the risky sign-in data lives in columns on EntraIdSignInEvents (Sentinel has
+// separate tables: AADUserRiskEvents, AADRiskyUsers). Use it as corroboration, not as the verdict.
+let account_id  = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let first_bad   = datetime(2026-12-09 00:00:00);
+let scope_start = first_bad - 7d;
+EntraIdSignInEvents
+| where Timestamp >= scope_start
+| where AccountObjectId == account_id
+| where RiskLevelDuringSignIn > 0 or RiskLevelAggregated > 0 or RiskEventTypes !in ("", "[]")
+| project Timestamp, IPAddress, Country, LogonType, Application, ErrorCode,
+          RiskLevelDuringSignIn, RiskLevelAggregated, RiskEventTypes, RiskState, SessionId
+| order by Timestamp asc
+
+
+// Q9 — EVERY ALERT on the identity or attacker sources: the full multi-source picture.
+// Includes Entra ID Protection alerts (anonymous IP, unfamiliar sign-in properties) that
+// Defender correlated into incident 31. Tie each one to a confirmed attacker source before
+// treating it as attacker activity — some may be your own test sign-ins.
+let account_id   = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let attacker_ips = dynamic(["136.111.158.86"]);
+let first_bad    = datetime(2026-12-09 00:00:00);
+let scope_start  = first_bad - 7d;
+AlertEvidence
+| where Timestamp >= scope_start
+| where AccountObjectId == account_id or RemoteIP in (attacker_ips)
+| join kind=inner (AlertInfo | project AlertId, Severity) on AlertId
+| summarize Entities = make_set(EntityType, 10), IPs = make_set(RemoteIP, 10), First = min(Timestamp)
+    by AlertId, Title, Severity, ServiceSource
+| order by First asc
+
+
+// Q10 — INTERNAL SPREAD: did the compromised mailbox send mail after the compromise?
+// Internal phishing from a trusted sender is the usual next step after an identity compromise.
+// Recipients found here go into the phishing scope (Case 17 pivots and runbook).
+let upn       = "<support@your-tenant.onmicrosoft.com>";
+let first_bad = datetime(2026-12-09 00:00:00);
+EmailEvents
+| where Timestamp >= first_bad
+| where SenderFromAddress =~ upn
+| summarize Messages = count(), Recipients = dcount(RecipientEmailAddress),
+            Subjects = make_set(Subject, 20), First = min(Timestamp), Last = max(Timestamp)
+    by EmailDirection
+| order by First asc
+
+
+// Q11 — HOW THEY GOT IN (backward pivot): sign-in attempts before and around first_bad.
+// Failures before a success from the same source suggest spray or guessing. Conditional Access
+// blocks (for example 530035, blocked by security defaults) show attempts that were stopped.
+let account_id = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
+let first_bad  = datetime(2026-12-09 00:00:00);
+EntraIdSignInEvents
+| where Timestamp between ((first_bad - 7d) .. (first_bad + 1h))
+| where AccountObjectId == account_id
+| summarize Attempts = count(), Failures = countif(ErrorCode != 0), ErrorCodes = make_set(ErrorCode, 10),
+            UserAgents = make_set(UserAgent, 5), Apps = make_set(Application, 10),
+            First = min(Timestamp), Last = max(Timestamp)
+    by IPAddress, Country, LogonType
+| order by First asc
+
+
+// -------------------------------------------------------------------------------------
+// SENTINEL EQUIVALENTS (when Sentinel is connected)
+//   EntraIdSignInEvents (interactive)     → SigninLogs
+//   EntraIdSignInEvents (non-interactive) → AADNonInteractiveUserSignInLogs
+//   Risk columns                          → AADUserRiskEvents, AADRiskyUsers
+//   Directory changes (Q4 Entra rows)     → AuditLogs
+//   CloudAppEvents (M365 workloads)       → OfficeActivity
+//   Device-code sign-ins                  → SigninLogs, where OriginalTransferMethod == "deviceCodeFlow"
+//   Time column: Timestamp → TimeGenerated
+// -------------------------------------------------------------------------------------
