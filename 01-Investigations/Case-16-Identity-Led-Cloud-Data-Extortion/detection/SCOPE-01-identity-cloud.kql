@@ -5,11 +5,19 @@
 // =====================================================================================
 //
 // TWO PHASES — the order matters
-//   PHASE 1  MUST-CUT  (Q1–Q5)  Before the coordinated containment window, inside the SOP-001
-//                               timebox. Question: "What must be cut so containment is complete?"
-//                               Pre-written queries are what make a 15-minute scope-first realistic.
-//   PHASE 2  MAGNITUDE (Q6–Q11) After containment. Question: "How big is this?" Feeds SOP-003,
-//                               the DPO/legal notification decision and the case report.
+//   PHASE 1  MUST-CUT  Before the coordinated containment window, inside the SOP-001 timebox.
+//                      Question: "What will survive my containment?"
+//                      PER-INCIDENT MINIMUM: Q4 (persistence) → Q4d (delivered mail from any sender
+//                      found in Q4) → Q3 (other accounts) → Q1 (session pivot). Pre-written and
+//                      parameterised, this is about five minutes. Q2 and Q5 if time allows.
+//                      Q4b is a ONE-TIME coverage check when you build the runbook, not per incident.
+//                      If the sweep cannot finish by the deadline: contain the known paths, keep
+//                      scoping, and remove anything new in a second pass (SOP-002 §5.1).
+//   PHASE 2  MAGNITUDE After containment. Question: "How big is this?" Not a checklist — run what
+//                      answers an open question.
+//                      REQUIRED for an identity compromise: Q6 (what data), Q10 (was the mailbox used
+//                      to send), Q11 (how they got in → remediation).
+//                      OPTIONAL: Q7, Q8, Q9 — run when a required query raises a question.
 //
 // ITERATE  Every new IP, SessionId, account or app found becomes a parameter. Add it and re-run
 //          Q1–Q5. Scoping is provisionally complete when a full round finds nothing new.
@@ -22,10 +30,14 @@
 // PARAMETERS (Case 16 values; replace for other cases)
 //   account_id   5c959651-b64d-49b3-b0c5-8142fc8e2862      compromised identity (AccountObjectId)
 //   upn          <support@your-tenant.onmicrosoft.com>     its UPN
-//   attacker_ips 136.111.158.86                           confirmed attacker source (DR-04)
+//   attacker_ips 136.111.158.86                           bulk download (DR-04), 2026-12-09 07:33 UTC
+//                51.158.254.152                           safe-sender change (found by Q4), 2026-12-08 17:16 UTC
+//   sessions     00b8345a-77ad-4a93-3b6a-0a2ef3451a6c     session behind the safe-sender change (Q1b)
+//   sender       billing@office-verify-sso.info           added to the mailbox's safe senders (Q4c, Q4d)
 //   candidates   2a0b:f4c0:16c:11::1                       flagged in incident 31 — UNPROVEN; Q1/Q2
 //                                                          decide whether it joins attacker_ips
-//   first_bad    earliest known malicious activity, in UTC (from the DR-04 alert)
+//   first_bad    2026-12-08 16:24:14 UTC — token issue time of the session that made the change.
+//                Move it earlier if Q1b or Q11 find earlier attacker activity.
 // =====================================================================================
 
 
@@ -39,8 +51,8 @@
 // the attacker roaming (VPN, proxy, second VM) or replaying the token elsewhere.
 // Read: any IPAddress here that is NOT in attacker_ips is new attacker infrastructure → add it.
 let account_id   = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
-let attacker_ips = dynamic(["136.111.158.86"]);
-let first_bad    = datetime(2026-12-09 00:00:00);   // set exactly, UTC
+let attacker_ips = dynamic(["136.111.158.86", "51.158.254.152"]);
+let first_bad    = datetime(2026-12-08 16:24:14);   // set exactly, UTC
 let scope_start  = first_bad - 7d;
 let bad_sessions = EntraIdSignInEvents
     | where Timestamp >= scope_start
@@ -58,6 +70,31 @@ EntraIdSignInEvents
 | order by SessionId asc, First asc
 
 
+// Q1b — CROSS-TABLE SESSION PIVOT: from a cloud action back to its sign-ins, and forward to
+// everything else done in the same session.
+// Cloud audit records carry the Entra session ID (RawEventData.AppAccessContext.AADSessionId, and
+// often RawEventData.SessionId). It matches SessionId in EntraIdSignInEvents, so one value links
+// the sign-in (IP, device, time) to every action taken with it. Use this whenever Q4 finds an
+// action from an IP or session you had not seen — Q1 can only follow sessions it already knows.
+let session_ids = dynamic(["00b8345a-77ad-4a93-3b6a-0a2ef3451a6c"]);
+let lookback    = ago(30d);
+union
+    (EntraIdSignInEvents
+     | where Timestamp > lookback and SessionId in (session_ids)
+     | project Timestamp, Source = "SignIn", SessionId, IPAddress, Country, LogonType,
+               Detail = strcat(Application, " | ErrorCode ", tostring(ErrorCode)), UserAgent),
+    (CloudAppEvents
+     | where Timestamp > lookback
+     | extend SessionId = coalesce(tostring(RawEventData.AppAccessContext.AADSessionId),
+                                   tostring(RawEventData.SessionId))
+     | where SessionId in (session_ids)
+     | project Timestamp, Source = "CloudApp", SessionId, IPAddress, Country = CountryCode,
+               LogonType = "", Detail = strcat(Application, " | ", ActionType), UserAgent)
+| order by Timestamp asc
+// Read: the earliest SignIn row is when the attacker's session began (move first_bad back if it
+// is earlier). Every CloudApp row is something they did in that session. Any new IP → add it.
+
+
 // Q2 — BASELINE OUTLIERS: every sign-in for the identity from a network it had never used.
 // Catches attacker sources that never shared a SessionId (fresh sign-ins with the stolen password).
 // The baseline ends BEFORE the scope window so attacker activity cannot contaminate it.
@@ -65,7 +102,7 @@ EntraIdSignInEvents
 // Read: successes from an unknown network = candidate attacker source → confirm (UA, device,
 // time next to known attacker activity, owner confirmation) → add to attacker_ips.
 let account_id  = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
-let first_bad   = datetime(2026-12-09 00:00:00);
+let first_bad   = datetime(2026-12-08 16:24:14);
 let scope_start = first_bad - 7d;
 let known_nets = EntraIdSignInEvents
     | where Timestamp between (ago(30d) .. scope_start)
@@ -91,9 +128,9 @@ EntraIdSignInEvents
 // Q3 — TENANT-WIDE SOURCE PIVOT: who ELSE signed in from the attacker's networks or tooling?
 // One stolen password is rarely the only one. Other accounts here mean other compromised
 // identities, and each one has its own access path to cut.
-let attacker_ips = dynamic(["136.111.158.86"]);
+let attacker_ips = dynamic(["136.111.158.86", "51.158.254.152"]);
 let attacker_ua  = "python-requests";
-let first_bad    = datetime(2026-12-09 00:00:00);
+let first_bad    = datetime(2026-12-08 16:24:14);
 let scope_start  = first_bad - 7d;
 let attacker_nets = print ip = attacker_ips
     | mv-expand ip to typeof(string)
@@ -118,7 +155,7 @@ EntraIdSignInEvents
 // containment bundle (SOP-002 §5.7).
 let account_id  = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
 let upn         = "<support@your-tenant.onmicrosoft.com>";
-let first_bad   = datetime(2026-12-09 00:00:00);
+let first_bad   = datetime(2026-12-08 16:24:14);
 let scope_start = first_bad - 7d;
 let persistence_actions = dynamic([
     "New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox",
@@ -150,6 +187,33 @@ CloudAppEvents
 | order by Application asc, Events desc
 
 
+// Q4c — MAIL-FILTER TAMPERING, TENANT-WIDE: which mailboxes put the attacker's sender on a safe list?
+// Safe-sender changes survive a password reset and session revocation. They make sure the
+// attacker's next message lands in the inbox instead of Junk. Every mailbox found here gets the
+// entry removed in the containment window.
+let sender_domain = "office-verify-sso.info";
+CloudAppEvents
+| where Timestamp > ago(30d)
+| where ActionType == "Set-MailboxJunkEmailConfiguration"
+| where tostring(RawEventData) has sender_domain
+| project Timestamp, AccountDisplayName, AccountObjectId, IPAddress, ActivityObjects
+| order by Timestamp asc
+// Also read the "Enabled" parameter in ActivityObjects. If the junk email rule shows False, confirm
+// the mailbox's current state (Exchange Online PowerShell: Get-MailboxJunkEmailConfiguration) —
+// the attacker may have switched junk filtering off for the whole mailbox.
+
+
+// Q4d — DELIVERED MAIL from that sender, tenant-wide. A delivered message is a live path to a new
+// victim: purge it in the containment window (Threat Explorer → Take action).
+let sender_domain = "office-verify-sso.info";
+EmailEvents
+| where Timestamp > ago(30d)
+| where SenderFromDomain =~ sender_domain or SenderMailFromDomain =~ sender_domain
+| project Timestamp, RecipientEmailAddress, SenderFromAddress, Subject, DeliveryAction,
+          DeliveryLocation, LatestDeliveryLocation, NetworkMessageId
+| order by Timestamp asc
+
+
 // Q5 — ACCESS PATH STATE: has anything already closed the path since the attacker's last activity?
 // The last-password-change column shows whether the known password still works. Pair it with
 // Q1/Q2: a password unchanged since the attacker's last activity = path OPEN.
@@ -174,9 +238,9 @@ EntraIdSignInEvents
 // has it), searches, sharing links created. This is the input to the DPO's question:
 // "what data, whose, how much?"
 let account_id   = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
-let attacker_ips = dynamic(["136.111.158.86"]);
+let attacker_ips = dynamic(["136.111.158.86", "51.158.254.152"]);
 let attacker_ua  = "python-requests";
-let first_bad    = datetime(2026-12-09 00:00:00);
+let first_bad    = datetime(2026-12-08 16:24:14);
 let scope_start  = first_bad - 7d;
 CloudAppEvents
 | where Timestamp >= scope_start
@@ -192,9 +256,9 @@ CloudAppEvents
 // EntraIdSignInEvents has no ISP column; CloudAppEvents does. Find the attacker IP's ISP, then
 // look for other activity from that provider, from anonymous proxies, or with the same UA.
 // Noisy by design (cloud providers also host legitimate services): review, don't auto-add.
-let attacker_ips = dynamic(["136.111.158.86"]);
+let attacker_ips = dynamic(["136.111.158.86", "51.158.254.152"]);
 let attacker_ua  = "python-requests";
-let first_bad    = datetime(2026-12-09 00:00:00);
+let first_bad    = datetime(2026-12-08 16:24:14);
 let scope_start  = first_bad - 7d;
 let attacker_isps = CloudAppEvents
     | where Timestamp >= scope_start and IPAddress in (attacker_ips)
@@ -212,7 +276,7 @@ CloudAppEvents
 // In Defender XDR, the risky sign-in data lives in columns on EntraIdSignInEvents (Sentinel has
 // separate tables: AADUserRiskEvents, AADRiskyUsers). Use it as corroboration, not as the verdict.
 let account_id  = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
-let first_bad   = datetime(2026-12-09 00:00:00);
+let first_bad   = datetime(2026-12-08 16:24:14);
 let scope_start = first_bad - 7d;
 EntraIdSignInEvents
 | where Timestamp >= scope_start
@@ -228,8 +292,8 @@ EntraIdSignInEvents
 // Defender correlated into incident 31. Tie each one to a confirmed attacker source before
 // treating it as attacker activity — some may be your own test sign-ins.
 let account_id   = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
-let attacker_ips = dynamic(["136.111.158.86"]);
-let first_bad    = datetime(2026-12-09 00:00:00);
+let attacker_ips = dynamic(["136.111.158.86", "51.158.254.152"]);
+let first_bad    = datetime(2026-12-08 16:24:14);
 let scope_start  = first_bad - 7d;
 AlertEvidence
 | where Timestamp >= scope_start
@@ -244,7 +308,7 @@ AlertEvidence
 // Internal phishing from a trusted sender is the usual next step after an identity compromise.
 // Recipients found here go into the phishing scope (Case 17 pivots and runbook).
 let upn       = "<support@your-tenant.onmicrosoft.com>";
-let first_bad = datetime(2026-12-09 00:00:00);
+let first_bad = datetime(2026-12-08 16:24:14);
 EmailEvents
 | where Timestamp >= first_bad
 | where SenderFromAddress =~ upn
@@ -258,7 +322,7 @@ EmailEvents
 // Failures before a success from the same source suggest spray or guessing. Conditional Access
 // blocks (for example 530035, blocked by security defaults) show attempts that were stopped.
 let account_id = "5c959651-b64d-49b3-b0c5-8142fc8e2862";
-let first_bad  = datetime(2026-12-09 00:00:00);
+let first_bad  = datetime(2026-12-08 16:24:14);
 EntraIdSignInEvents
 | where Timestamp between ((first_bad - 7d) .. (first_bad + 1h))
 | where AccountObjectId == account_id
