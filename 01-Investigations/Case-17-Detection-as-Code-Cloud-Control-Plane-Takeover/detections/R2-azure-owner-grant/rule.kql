@@ -1,10 +1,32 @@
-// R2: Owner or User Access Administrator granted on Azure.
-// Match the role ID in the request (Properties), not in Authorization: Authorization.evidence holds the CALLER's role.
+// R2 v0.2: Owner or User Access Administrator granted on Azure.
+// Finding (24 Dec 2026): the role and target are only in the *Start* event's requestbody;
+// the *Success* event carries only statusCode. So take the role from Start, prove success
+// from Success, and join the two on CorrelationId.
+// AzureActivity names the target by object ID (PrincipalId), so the watchlist joins on TargetObjectId.
+let lookback = 2h;
 let PrivRoleIds = dynamic(["8e3af657-a8ff-443c-a75c-2fe8c4bcb635",   // Owner
                            "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9"]); // User Access Administrator
+let Approved = _GetWatchlist('ApprovedChanges')
+    | where isnotempty(TargetObjectId)
+    | project ChangeId, PrincipalId=tolower(tostring(TargetObjectId)), Role=tostring(Role),
+              WinStart=todatetime(WindowStartUtc), WinEnd=todatetime(WindowEndUtc);
+let Requests = AzureActivity
+    | where TimeGenerated > ago(lookback)
+    | where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE" and ActivityStatusValue =~ "Start"
+    | extend Req = tostring(Properties)
+    | extend RoleId = extract(@"roleDefinitions/([0-9a-fA-F-]{36})", 1, Req),
+             PrincipalId = tolower(extract(@"PrincipalId\\?""?:\\?""?([0-9a-fA-F-]{36})", 1, Req)),
+             Constrained = Req has "GuidNotEquals"
+    | where RoleId in (PrivRoleIds)
+    | project RequestTime = TimeGenerated, CorrelationId, RoleId, PrincipalId, Constrained, Caller, CallerIpAddress, Scope = _ResourceId;
 AzureActivity
-| where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE"
-| where tostring(Properties) has_any (PrivRoleIds)
-| summarize Start=min(TimeGenerated), Statuses=make_set(ActivityStatusValue),
-            Caller=any(Caller), CallerIp=any(CallerIpAddress), Assignment=any(_ResourceId) by CorrelationId
-| where Statuses has_any ("Success","Succeeded")
+| where TimeGenerated > ago(lookback)
+| where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE" and ActivityStatusValue in~ ("Success","Succeeded")
+| project SuccessTime = TimeGenerated, CorrelationId
+| join kind=inner Requests on CorrelationId
+| extend Role = iff(RoleId startswith "8e3af657", "Owner", "User Access Administrator")
+// An unconstrained grant can hand out Owner again: rate it higher.
+| extend Severity = iff(Constrained, "Medium", "High")
+| join kind=leftouter Approved on PrincipalId, Role
+| extend ApprovedChange = iff(isnotempty(ChangeId) and RequestTime between (WinStart .. WinEnd), ChangeId, "NONE")
+| project RequestTime, SuccessTime, Role, PrincipalId, Constrained, Severity, ApprovedChange, Caller, CallerIpAddress, Scope, CorrelationId

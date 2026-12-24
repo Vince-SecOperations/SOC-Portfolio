@@ -1,8 +1,18 @@
-// Hunt: Azure role assignment granted and removed within 4 hours (possible attacker clean-up).
+// Hunt v0.4: Azure role assignment granted and removed within 4 hours (possible attacker clean-up).
+// Findings (24 Dec 2026):
+//  - `has` matches whole terms only: `has "Succe"` never matched "Success" and silently dropped every row.
+//    Use exact values with in~ (case-insensitive equality).
+//  - _ResourceId is not a reliable key for one assignment; group on the role assignment ID inside the
+//    event, matched case-insensitively (the path is written as "roleassignments/").
 AzureActivity
 | where TimeGenerated > ago(7d)
-| where OperationNameValue has "ROLEASSIGNMENTS/" and ActivityStatusValue has "Succe"
-| summarize Granted=minif(TimeGenerated, OperationNameValue endswith "WRITE"),
-            Removed=maxif(TimeGenerated, OperationNameValue endswith "DELETE"),
-            Caller=any(Caller) by Assignment=_ResourceId
+| where OperationNameValue in~ ("MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE", "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/DELETE")
+| where ActivityStatusValue in~ ("Success", "Succeeded")
+| extend AssignmentId = tolower(extract(@"(?i)roleassignments/([0-9a-f-]{36})", 1, tostring(Properties)))
+| where isnotempty(AssignmentId)
+| summarize Granted = minif(TimeGenerated, OperationNameValue endswith "WRITE"),
+            Removed = maxif(TimeGenerated, OperationNameValue endswith "DELETE"),
+            Caller  = any(Caller) by AssignmentId
 | where isnotempty(Granted) and isnotempty(Removed) and Removed - Granted < 4h
+| extend MinutesHeld = datetime_diff('minute', Removed, Granted)
+| order by Granted desc

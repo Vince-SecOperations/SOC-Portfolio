@@ -15,6 +15,7 @@
 6. [Containment & Response](#6-containment--response)
 7. [Control Design & Exception Governance](#7-control-design--exception-governance)
 8. [Documentation & Reporting Standards](#8-documentation--reporting-standards)
+9. [Change Management & Audit Evidence](#9-change-management--audit-evidence)
 
 ---
 
@@ -66,6 +67,9 @@
 - [ ] **Record every time in UTC and say so.**
   > 💼 **Real SOC context:** advanced hunting renders UTC; the Entra admin centre renders local time. Mixing them produces a timeline that contradicts itself, and you will not notice until someone else reads it.
 
+- [ ] **Write down the time of every action as you take it.**
+  > 💼 **Real SOC context:** without the action time you cannot measure ingestion delay, and ingestion delay decides how long a scheduled rule must look back. In Case 17 the Defender portal also showed times in the browser's zone (UTC+1), which made the gap invisible until it was written down in UTC.
+
 ---
 
 ## 4. Telemetry & Its Limits
@@ -81,6 +85,12 @@
 
 - [ ] **User sign-ins and app-only sign-ins live in different tables.**
   > 💼 **Real SOC context:** `EntraIdSignInEvents` carries interactive and non-interactive user sign-ins; service principal and managed identity sign-ins are in `EntraIdSpnSignInEvents`. An attacker using a compromised app registration with a client secret never appears in the user table at all, and triggers no MFA prompt, so identity-pressure detection is structurally blind to that path.
+
+- [ ] **Read the raw event before writing the rule. The field you need may live in only one row.**
+  > 💼 **Real SOC context:** an Azure role assignment writes two AzureActivity rows. The role and the target exist only in the *Start* row's request body; the *Success* row carries nothing but "Created". My first draft of R2 filtered on the role before joining the two and would never have fired. Join Start and Success on CorrelationId.
+
+- [ ] **Know whose identity a field describes.**
+  > 💼 **Real SOC context:** `Authorization.evidence` on every AzureActivity row records the **caller's** role, not the new grant. Search the whole record for the Owner role ID and the rule fires on every action any Owner takes. AzureActivity also names the grant's target by **object ID**, never by UPN.
 
 ---
 
@@ -112,6 +122,21 @@
 
 - [ ] **Validate a rule by decomposing its own output into raw events.**
   > 💼 **Real SOC context:** a rule that returns rows is not a rule that works. Break the aggregate back down and confirm each contributing event is what you think it is.
+
+- [ ] **A rule is "Tested" only with a positive test and a negative test.**
+  > 💼 **Real SOC context:** the positive test proves it fires on the attack; the negative test proves it stays quiet on normal activity. In Case 17 I wanted to skip the negative test because "it will obviously work". That instinct is how noisy rules reach production. The negative test is the evidence that the rule will not flood the queue.
+
+- [ ] **When a query returns nothing, remove filters one at a time until rows appear.**
+  > 💼 **Real SOC context:** the step where the rows vanish is the bug. The grant-then-remove hunt returned nothing for three versions; stripping it back showed every event was there all along.
+
+- [ ] **`has` matches whole terms only, and fails silently.**
+  > 💼 **Real SOC context:** `ActivityStatusValue has "Succe"` never matches "Success" and returns zero rows with no error. Use `in~` for known values (exact, case-insensitive) and `startswith` or `contains` for partial text. The same hunt also needed a case-insensitive pattern, because the event writes `roleassignments/` in lowercase.
+
+- [ ] **Join and group on stable identifiers.**
+  > 💼 **Real SOC context:** a UPN changes when someone is renamed; an object ID never does. `_ResourceId` is not a reliable key for one role assignment; the assignment ID inside the event is. A watchlist keyed on UPN cannot enrich a table that only carries object IDs.
+
+- [ ] **Enrich approved activity; never suppress the rule.**
+  > 💼 **Real SOC context:** the alert still fires during an approved change, with an `ApprovedChange` column filled from a watchlist. The analyst closes it in seconds as expected activity with the change reference. A grant with `ApprovedChange = NONE` is a possible incident. Switching the rule off for the change would blind it to an attacker doing the same thing at the same time.
 
 ---
 
@@ -189,6 +214,34 @@
 
 - [ ] **Time-bound every indicator you publish.**
   > 💼 **Real SOC context:** cloud IPs are rented and recycled. An address that was attacker infrastructure last month may belong to a legitimate customer today. Publish indicators with the window in which they were observed, and never as standing blocklist entries.
+
+---
+
+## 9. Change Management & Audit Evidence
+
+- [ ] **The evidence chain is the control.**
+  > 💼 **Real SOC context:** a control only counts if you can prove it works. Requirement, change request, approval, test, result and review, all linked, is what ISO 27001:2022 auditors sample under A.8.2 (privileged access rights) and A.8.32 (change management). A working rule with a missing link still fails the audit.
+
+- [ ] **Standards decide the rule's content, not the engineer.**
+  > 💼 **Real SOC context:** the Privileged Access Standard defines which roles are privileged; R1 and R2 only implement that list. When the standard changes, the rules change through a change request, and the list belongs in a watchlist owned by the identity team rather than hard-coded in KQL.
+
+- [ ] **Approval comes before the window opens. Always.**
+  > 💼 **Real SOC context:** in Case 17 my first window opened before anything was approved. I rescheduled rather than work inside it, because working outside an approved window is a policy breach even when the work is harmless.
+
+- [ ] **Extend a window before it expires, never after.**
+  > 💼 **Real SOC context:** an extension recorded before expiry is still authorised work. Work after expiry without one is unauthorised, however good the reason.
+
+- [ ] **One change, one scope.**
+  > 💼 **Real SOC context:** follow-up work (a new watchlist column, a pipeline deployment, an automation rule) gets its own change ticket. Slipping extra work into an open change hides it from the approver.
+
+- [ ] **A change closes at the post-implementation review, not at the last click.**
+  > 💼 **Real SOC context:** the PIR records the outcome (successful, failed, rolled back), what went wrong and the lessons. Failed changes go to problem management.
+
+- [ ] **Self-approval is an exception with a compensating control, never a default.**
+  > 💼 **Real SOC context:** requester, approver and implementer are different people in production, with the SOC as the independent check. In a one-person lab, self-approval is recorded as exception EX-002 with an expiry date, and the PIR on every change is the compensating control.
+
+- [ ] **Production runs this at scale and automatically.**
+  > 💼 **Real SOC context:** activity logs are exported at management-group level by Azure Policy, not set up per subscription by hand. The approved-changes watchlist is fed from ServiceNow or Jira when a change is approved and cleared when it closes, keyed on object IDs. At an MSSP, the customer's change board approves work in its own estate.
 
 ---
 

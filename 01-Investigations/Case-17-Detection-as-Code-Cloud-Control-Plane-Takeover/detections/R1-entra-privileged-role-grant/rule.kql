@@ -1,5 +1,6 @@
 // R1 v0.2: privileged Entra role granted or removed, enriched with the ApprovedChanges watchlist.
 // The alert still fires when approved; ApprovedChange tells the analyst which change covers it.
+let lookback = 2h;
 let PrivRoles = dynamic(["Global Administrator","Privileged Role Administrator","User Administrator",
     "Authentication Administrator","Privileged Authentication Administrator",
     "Application Administrator","Cloud Application Administrator","Helpdesk Administrator"]);
@@ -7,6 +8,7 @@ let Approved = _GetWatchlist('ApprovedChanges')
     | project ChangeId, Target=tolower(tostring(TargetUPN)), Role=tostring(Role),
               WinStart=todatetime(WindowStartUtc), WinEnd=todatetime(WindowEndUtc);
 AuditLogs
+| where TimeGenerated > ago(lookback)
 | where Category == "RoleManagement" and OperationName in ("Add member to role","Remove member from role")
 | where Result =~ "success"
 | mv-expand mp = TargetResources[0].modifiedProperties
@@ -18,5 +20,4 @@ AuditLogs
          ActorIp = tostring(InitiatedBy.user.ipAddress)
 | join kind=leftouter Approved on Target, Role
 | extend ApprovedChange = iff(isnotempty(ChangeId) and TimeGenerated between (WinStart .. WinEnd), ChangeId, "NONE")
-| summarize arg_max(TimeGenerated, *) by CorrelationId, OperationName
 | project TimeGenerated, OperationName, Role, Target, Actor, ActorIp, ApprovedChange, CorrelationId
