@@ -1,0 +1,10 @@
+// R2: Owner or User Access Administrator granted on Azure.
+// Match the role ID in the request (Properties), not in Authorization: Authorization.evidence holds the CALLER's role.
+let PrivRoleIds = dynamic(["8e3af657-a8ff-443c-a75c-2fe8c4bcb635",   // Owner
+                           "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9"]); // User Access Administrator
+AzureActivity
+| where OperationNameValue =~ "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE"
+| where tostring(Properties) has_any (PrivRoleIds)
+| summarize Start=min(TimeGenerated), Statuses=make_set(ActivityStatusValue),
+            Caller=any(Caller), CallerIp=any(CallerIpAddress), Assignment=any(_ResourceId) by CorrelationId
+| where Statuses has_any ("Success","Succeeded")

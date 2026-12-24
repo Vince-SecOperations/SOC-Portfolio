@@ -1,0 +1,24 @@
+id: 00000000-0000-0000-0000-0000000000r1   # replace with a new GUID
+name: Privileged Entra role granted or removed
+description: Fires when a privileged Entra ID role is added to or removed from a user. Seen in Storm-0501 and Storm-2949 intrusions.
+severity: High
+status: Draft
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes: [AuditLogs]
+queryFrequency: 15m
+queryPeriod: 15m
+triggerOperator: gt
+triggerThreshold: 0
+tactics: [Persistence, PrivilegeEscalation]
+relevantTechniques: [T1098.003]
+entityMappings:
+  - entityType: Account
+    fieldMappings: [{identifier: FullName, columnName: Target}]
+  - entityType: Account
+    fieldMappings: [{identifier: FullName, columnName: Actor}]
+  - entityType: IP
+    fieldMappings: [{identifier: Address, columnName: ActorIp}]
+query: see rule.kql
+version: 0.1.0
+kind: Scheduled

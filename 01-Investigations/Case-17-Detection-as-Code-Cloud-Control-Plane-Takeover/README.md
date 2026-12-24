@@ -1,0 +1,20 @@
+# Case 17: Detection-as-code from threat intelligence (cloud control-plane takeover)
+
+**Threat:** cloud control-plane takeover in Microsoft Entra ID and Azure (Storm-2949, Storm-0501).
+**Techniques:** T1098.003 Additional Cloud Roles, T1651 Cloud Administration Command, T1098 Account Manipulation.
+**Lab:** tenant cyoperations, workspace `logs-soc-lab` (UK South), Microsoft Sentinel in the Defender portal.
+
+## How this repo works
+1. `intel/` says why each rule exists (the requirement).
+2. Changes are approved in the central change register: [secops-governance](https://github.com/Vince-SecOperations/secops-governance) Issues. Every test record and pull request cites `secops-governance#<n>`.
+3. `detections/<rule>/` holds the rule (`rule.kql`), its Sentinel definition (`rule.yaml`) and its test record (`tests.md`).
+4. A rule is only marked **Tested** when it fired on the attack and stayed quiet on the negative test.
+5. `evidence/` holds redacted screenshots. Tenant IDs, subscription IDs, IPs and object IDs are blurred before anything is public.
+
+## Rule status
+| ID | Rule | Table | Status |
+|----|------|-------|--------|
+| R1 | Privileged Entra role granted | AuditLogs | Draft |
+| R2 | Owner or User Access Administrator granted on Azure | AzureActivity | Draft |
+| R3 | VM Run Command executed (both methods) | AzureActivity | Planned |
+| R4 | VMAccess extension used to add a local admin | AzureActivity | Planned |
