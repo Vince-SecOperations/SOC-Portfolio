@@ -1,0 +1,8 @@
+// Hunt: Azure role assignment granted and removed within 4 hours (possible attacker clean-up).
+AzureActivity
+| where TimeGenerated > ago(7d)
+| where OperationNameValue has "ROLEASSIGNMENTS/" and ActivityStatusValue has "Succe"
+| summarize Granted=minif(TimeGenerated, OperationNameValue endswith "WRITE"),
+            Removed=maxif(TimeGenerated, OperationNameValue endswith "DELETE"),
+            Caller=any(Caller) by Assignment=_ResourceId
+| where isnotempty(Granted) and isnotempty(Removed) and Removed - Granted < 4h

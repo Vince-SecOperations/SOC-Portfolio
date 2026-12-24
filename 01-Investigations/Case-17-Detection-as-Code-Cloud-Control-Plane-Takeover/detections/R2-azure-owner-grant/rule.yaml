@@ -1,0 +1,22 @@
+id: 00000000-0000-0000-0000-0000000000r2   # replace with a new GUID
+name: Owner or User Access Administrator granted on Azure
+description: Fires when Owner or User Access Administrator is assigned. Storm-0501 assigned itself Owner across subscriptions before exfiltration and deletion.
+severity: High
+status: Draft
+requiredDataConnectors:
+  - connectorId: AzureActivity
+    dataTypes: [AzureActivity]
+queryFrequency: 15m
+queryPeriod: 30m
+triggerOperator: gt
+triggerThreshold: 0
+tactics: [PrivilegeEscalation, Persistence]
+relevantTechniques: [T1098.003]
+entityMappings:
+  - entityType: Account
+    fieldMappings: [{identifier: FullName, columnName: Caller}]
+  - entityType: IP
+    fieldMappings: [{identifier: Address, columnName: CallerIp}]
+query: see rule.kql
+version: 0.1.0
+kind: Scheduled
