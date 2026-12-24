@@ -1,13 +1,16 @@
-id: 00000000-0000-0000-0000-0000000000r2   # replace with a new GUID
+id: 00000000-0000-0000-0000-0000000000r2   # replace with a new GUID before deployment
 name: Owner or User Access Administrator granted on Azure
-description: Fires when Owner or User Access Administrator is assigned. Storm-0501 assigned itself Owner across subscriptions before exfiltration and deletion.
-severity: High
-status: Draft
+description: |
+  Fires when Owner or User Access Administrator is assigned and the assignment succeeds.
+  Unconstrained grants (no delegation condition) are rated High. Storm-0501 assigned itself
+  Owner across subscriptions before exfiltration and deleting backups.
+severity: Medium   # overridden per alert by the Severity column
+status: Tested
 requiredDataConnectors:
   - connectorId: AzureActivity
     dataTypes: [AzureActivity]
 queryFrequency: 15m
-queryPeriod: 30m
+queryPeriod: 2h
 triggerOperator: gt
 triggerThreshold: 0
 tactics: [PrivilegeEscalation, Persistence]
@@ -15,8 +18,17 @@ relevantTechniques: [T1098.003]
 entityMappings:
   - entityType: Account
     fieldMappings: [{identifier: FullName, columnName: Caller}]
+  - entityType: Account
+    fieldMappings: [{identifier: AadUserId, columnName: PrincipalId}]
   - entityType: IP
-    fieldMappings: [{identifier: Address, columnName: CallerIp}]
+    fieldMappings: [{identifier: Address, columnName: CallerIpAddress}]
+  - entityType: AzureResource
+    fieldMappings: [{identifier: ResourceId, columnName: Scope}]
+alertDetailsOverride:
+  alertSeverityColumnName: Severity
+customDetails:
+  ApprovedChange: ApprovedChange
+  Constrained: Constrained
 query: see rule.kql
-version: 0.1.0
+version: 0.2.0
 kind: Scheduled

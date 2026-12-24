@@ -14,7 +14,12 @@
 ## Rule status
 | ID | Rule | Table | Status |
 |----|------|-------|--------|
-| R1 | Privileged Entra role granted | AuditLogs | Draft |
-| R2 | Owner or User Access Administrator granted on Azure | AzureActivity | Draft |
+| R1 | Privileged Entra role granted | AuditLogs | Tested (v0.2, 24 Dec 2026) |
+| R2 | Owner or User Access Administrator granted on Azure | AzureActivity | Tested (v0.2, 24 Dec 2026) |
 | R3 | VM Run Command executed (both methods) | AzureActivity | Planned |
 | R4 | VMAccess extension used to add a local admin | AzureActivity | Planned |
+
+## Test session 24 Dec 2026 (CHG-2026-001)
+- R1 and R2 positive and negative tests passed. Details in each rule's `tests.md`.
+- Key findings: role details for Azure grants live only in the *Start* event; AzureActivity names the target by object ID, not UPN; Owner grants can carry a delegation constraint that is visible in the request body.
+- Next: export both rules as ARM and deploy through Sentinel Repositories (CHG-2026-004).
