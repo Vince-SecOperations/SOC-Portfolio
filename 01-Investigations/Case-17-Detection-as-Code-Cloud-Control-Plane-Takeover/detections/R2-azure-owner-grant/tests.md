@@ -15,4 +15,4 @@
 | Likely false positives | Approved subscription onboarding, break-glass use, IaC pipelines assigning Owner to new subscriptions |
 | Triage steps | 1 Approved change? 2 Who is the caller, and from where? 3 Is the grant constrained? 4 What did the new Owner do next (role writes, Key Vault, storage keys, VM Run Command)? |
 | Response | Remove the assignment, revoke the principal's sessions, review the caller, check for follow-on assignments with the grant-then-remove hunt |
-| Status | Tested. Next: rerun after the watchlist gains TargetObjectId to confirm ApprovedChange tagging; deploy through Repositories (CHG-2026-004) |
+| Status | Tested. ApprovedChange tagging confirmed 25 Dec 2026 after CHG-2026-008 (evidence R2-positive-approved.png). Next: deploy through Repositories (CHG-2026-004) |
