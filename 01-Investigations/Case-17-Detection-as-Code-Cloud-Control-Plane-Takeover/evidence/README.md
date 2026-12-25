@@ -12,3 +12,4 @@ Blur before committing: tenant ID (URL `tid=`, `hierarchy`), subscription ID (`e
 | R2-positive.png | R2 v0.2 result: Owner, constrained |
 | R2-negative-raw.png | Raw Start row for Reader (R2 quiet) |
 | hunt-grant-then-remove.png | Hunt result after removals |
+| R2-positive-approved.png | R2 retest after CHG-2026-008: ApprovedChange = CHG-2026-001 |
