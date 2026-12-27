@@ -64,6 +64,12 @@ would need cold in an interview.
 - In SP 800-61 Rev 3, Govern, Identify and Protect are **preparation**. Actual incident response is Detect, Respond, Recover.
 - Detect covers alerting, triage and analysis. Respond covers containment, eradication and mitigation. Recover covers restoration and monitoring.
 
+### 2. The three triage frameworks
+- **Verdict test** asks *what is it*. **Pivot and corroborate** asks *is it real*. **Triage clock** asks *how fast*.
+- Verdict outcomes are recorded in the Defender XDR classification and determination fields, not in a comment.
+- The verdict test is always a single question about the entity behaving out of character, not a question about the alert's reliability.
+- The triage clock starts at the **first malicious action in the data**, not when the alert fired. The gap between the two is the attacker's head start.
+
 ### 3. Phish containment
 - Credential harvest: attacker holds username and password. A password reset works; they still have to beat MFA.
 - AiTM proxy: attacker holds the session cookie and is already authenticated. A password reset does **not** evict them; session revocation is required.
@@ -141,6 +147,20 @@ would need cold in an interview.
 
 ---
 
+## Weak themes
+
+Themes where more than one question in a single set was missed. These get extra
+weight until a full set is cleared.
+
+| Theme | Evidence | Status |
+| --- | --- | --- |
+| 2. The three triage frameworks | 3 of 10 misses on 27 Dec came from this one framework, across both sets | Core facts added 27 Dec; retest |
+| 4. Measuring detection coverage | 2 of 3 questions missed on 27 Dec | Facts already documented; this is a repetition gap, not a documentation gap |
+
+## Exam habits
+
+- 27 Dec: missed a question whose stem asked which option was **not** a trigger, by picking one that was. Read negated stems twice.
+
 ## Missed log
 
 Questions answered wrongly. Each repeats the next day and again a week later.
@@ -148,4 +168,13 @@ Clear a row only after two consecutive correct answers.
 
 | Date missed | Theme | The question, in short | Repeat 1 | Repeat 2 | Cleared |
 | --- | --- | --- | --- | --- | --- |
-|  |  |  |  |  |  |
+| 27 Dec | 2 Frameworks | Which question does the verdict test answer (what is it, not is it real) | 28 Dec | 4 Jan |  |
+| 27 Dec | 2 Frameworks | The F1 verdict test for a Linux web server (did the account do something it never does) | 28 Dec | 4 Jan |  |
+| 27 Dec | 2 Frameworks | When the triage clock starts (first malicious request, not the alert) | 28 Dec | 4 Jan |  |
+| 27 Dec | 4 Coverage | Which layer is the ceiling (data source coverage) | 28 Dec | 4 Jan |  |
+| 27 Dec | 4 Coverage | Why visibility is scored separately (hunting is not alerting) | 28 Dec | 4 Jan |  |
+| 27 Dec | 3 Phishing | Why the sign-in matters more than the click (it decides which containment works) | 28 Dec | 4 Jan |  |
+| 27 Dec | 5 Authorisation | When a person is genuinely needed (the activity has a legitimate twin) | 28 Dec | 4 Jan |  |
+| 27 Dec | 8 Ransomware | SafePay speed: access to encryption often under 24 hours | 28 Dec | 4 Jan |  |
+| 27 Dec | 9 Linux triage | Webshell signature direction: web server process is the PARENT of the shell | 28 Dec | 4 Jan |  |
+| 27 Dec | 11 Custody | Misread a negated stem; knowledge was sound. Logged under exam habits | n/a | n/a | Yes |
