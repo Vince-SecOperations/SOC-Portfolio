@@ -1,1 +1,37 @@
-// R3: planned. Run Command has two methods: runCommand/action and runCommands/write. Cover both.
+// R3: VM Run Command shortly after a role grant on that same VM
+// Change ref: CHG-2026-004 (Vince-SecOperations/secops-governance#17)
+// Tested 27 Dec 2026 against CHG-2026-003 telemetry: 3 hits on vm1-case17.
+//
+// Known limitations:
+//  1. Correlates on resource and time, not identity. A grant made at resource-group
+//     or subscription scope, followed by commands on a VM inside it, is missed.
+//  2. Run Command attempts refused by RBAC are not written to AzureActivity, so
+//     blocked attempts cannot be detected here.
+//  3. Authorization.evidence.principalId describes the CALLER's own authorization,
+//     not the grantee. Never use it to identify who received the role.
+let grantLookback = 25h;
+let cmdWindow = 1h;
+let grants =
+    AzureActivity
+    | where TimeGenerated > ago(grantLookback)
+    | where OperationNameValue has "ROLEASSIGNMENTS/WRITE"
+    | where ActivityStatusValue == "Success"
+    | extend GrantScope = tostring(parse_json(Authorization).scope)
+    | extend TargetVM = extract(@"/virtualmachines/([^/]+)", 1, tolower(GrantScope))
+    | where isnotempty(TargetVM)
+    | project GrantTime = TimeGenerated, TargetVM, GrantedBy = Caller, GrantScope;
+AzureActivity
+| where TimeGenerated > ago(cmdWindow)
+| where OperationNameValue has_any ("RUNCOMMAND/ACTION", "RUNCOMMANDS/WRITE")
+| where ActivityStatusValue == "Success"
+| extend TargetVM = extract(@"/virtualmachines/([^/]+)", 1, tolower(_ResourceId))
+| where isnotempty(TargetVM)
+| project CmdTime = TimeGenerated, Caller, CallerIpAddress, TargetVM,
+          OperationNameValue, ResourceId = _ResourceId
+| join kind=inner grants on TargetVM
+| where CmdTime between (GrantTime .. GrantTime + 24h)
+| where Caller != GrantedBy
+| extend Method = iff(OperationNameValue has "RUNCOMMANDS/WRITE", "managed", "classic")
+| project CmdTime, Caller, CallerIpAddress, TargetVM, Method,
+          GrantTime, GrantedBy, GrantScope, ResourceId
+| order by CmdTime asc

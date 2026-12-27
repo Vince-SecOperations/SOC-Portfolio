@@ -1,1 +1,22 @@
-// R4: planned. VMAccess extension writes that reset passwords or add local admins.
+// R4: VMAccess extension write (local account added or password reset)
+// Change ref: CHG-2026-004 (Vince-SecOperations/secops-governance#17)
+// Tested 27 Dec 2026 against CHG-2026-003 telemetry: 2 hits on vm1-case17.
+//
+// Known limitations:
+//  1. Adding and removing a local account are both extensions/write. The control
+//     plane cannot tell them apart; confirm on the VM or in EDR.
+//  2. The extension is named "enablevmaccess", so the filter must use contains,
+//     not has. KQL's has matches whole terms and never matches a substring of a
+//     single token. A has filter here returns zero rows and looks like a quiet
+//     environment rather than a broken rule.
+AzureActivity
+| where TimeGenerated > ago(1h)
+| where OperationNameValue has "VIRTUALMACHINES/EXTENSIONS/WRITE"
+| where ActivityStatusValue == "Success"
+| extend TargetVM = extract(@"/virtualmachines/([^/]+)", 1, tolower(_ResourceId))
+| extend ExtensionName = extract(@"/extensions/([^/]+)", 1, tolower(_ResourceId))
+| where ExtensionName contains "vmaccess"
+| where isnotempty(TargetVM)
+| project TimeGenerated, Caller, CallerIpAddress, TargetVM, ExtensionName,
+          ResourceId = _ResourceId
+| order by TimeGenerated asc

@@ -1,0 +1,27 @@
+id: 00000000-0000-0000-0000-0000000000r3  # replace with a new GUID before deployment
+name: VM Run Command soon after a role grant on that VM
+description: |
+  Fires when a principal runs an Azure VM Run Command (classic runCommand/action or
+  managed runCommands/write) against a VM where a role was granted in the previous
+  24 hours, and the caller is not the account that made the grant. Storm-2949 used
+  Run Command to disable protections and install remote access tooling after taking
+  control of an identity. Covers both methods: a rule watching only the classic
+  operation is bypassed by the managed one.
+severity: Medium
+status: Tested
+requiredDataConnectors:
+  - connectorId: AzureActivity
+    dataTypes: [AzureActivity]
+queryFrequency: 1h
+queryPeriod: 25h
+triggerOperator: gt
+triggerThreshold: 0
+tactics: [Execution, PrivilegeEscalation]
+relevantTechniques: [T1651]
+entityMappings:
+  - entityType: Account
+    fieldMappings: [{identifier: FullName, columnName: Caller}]
+  - entityType: IP
+    fieldMappings: [{identifier: Address, columnName: CallerIpAddress}]
+  - entityType: AzureResource
+    fieldMappings: [{identifier: ResourceId, columnName: ResourceId}]
