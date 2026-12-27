@@ -1,0 +1,26 @@
+id: 00000000-0000-0000-0000-0000000000r4  # replace with a new GUID before deployment
+name: VMAccess extension write on an Azure VM
+description: |
+  Fires when the VMAccess extension is written to a VM. VMAccess is a Microsoft
+  extension for recovering access to a VM, and attackers use it to create a local
+  administrator that survives resetting the cloud identity they entered with.
+  The control plane records adding and removing a local account identically, so
+  the log alone does not say which occurred.
+severity: Medium
+status: Tested
+requiredDataConnectors:
+  - connectorId: AzureActivity
+    dataTypes: [AzureActivity]
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics: [Persistence, PrivilegeEscalation]
+relevantTechniques: [T1098.004, T1136.001]
+entityMappings:
+  - entityType: Account
+    fieldMappings: [{identifier: FullName, columnName: Caller}]
+  - entityType: IP
+    fieldMappings: [{identifier: Address, columnName: CallerIpAddress}]
+  - entityType: AzureResource
+    fieldMappings: [{identifier: ResourceId, columnName: ResourceId}]
