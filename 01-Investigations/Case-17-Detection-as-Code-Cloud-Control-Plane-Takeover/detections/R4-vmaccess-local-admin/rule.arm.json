@@ -1,0 +1,95 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "workspace": {
+            "type": "String"
+        }
+    },
+    "resources": [
+        {
+            "id": "[concat(resourceId('Microsoft.OperationalInsights/workspaces/providers', parameters('workspace'), 'Microsoft.SecurityInsights'),'/alertRules/cd692f9e-b0b4-4467-8bc2-aa8340d72b12')]",
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/cd692f9e-b0b4-4467-8bc2-aa8340d72b12')]",
+            "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+            "kind": "Scheduled",
+            "apiVersion": "2023-12-01-preview",
+            "properties": {
+                "displayName": "VMAccess extension write on an Azure VM",
+                "description": "Fires when the VMAccess extension is written to a VM. VMAccess is a Microsoft extension for recovering access to a VM, and attackers use it to create a local administrator that survives resetting the cloud identity they entered with. The control plane records adding and removing a local account identically, so the log alone does not say which occurred.",
+                "severity": "Medium",
+                "enabled": true,
+                "query": "AzureActivity\n| where TimeGenerated > ago(2h)\n| where OperationNameValue has \"VIRTUALMACHINES/EXTENSIONS/WRITE\"\n| where ActivityStatusValue == \"Success\"\n| extend TargetVM = extract(@\"/virtualmachines/([^/]+)\", 1, tolower(_ResourceId))\n| extend ExtensionName = extract(@\"/extensions/([^/]+)\", 1, tolower(_ResourceId))\n| where ExtensionName contains \"vmaccess\"\n| where isnotempty(TargetVM)\n| project TimeGenerated, Caller, CallerIpAddress, TargetVM, ExtensionName,\n          ResourceId = _ResourceId\n| order by TimeGenerated asc",
+                "queryFrequency": "PT1H",
+                "queryPeriod": "PT2H",
+                "triggerOperator": "GreaterThan",
+                "triggerThreshold": 0,
+                "suppressionDuration": "PT5H",
+                "suppressionEnabled": false,
+                "startTimeUtc": null,
+                "tactics": [
+                    "Persistence",
+                    "PrivilegeEscalation"
+                ],
+                "techniques": [
+                    "T1098",
+                    "T1136"
+                ],
+                "subTechniques": [
+                    "T1098.004",
+                    "T1136.001"
+                ],
+                "alertRuleTemplateName": null,
+                "incidentConfiguration": {
+                    "createIncident": true,
+                    "groupingConfiguration": {
+                        "enabled": false,
+                        "reopenClosedIncident": false,
+                        "lookbackDuration": "PT5H",
+                        "matchingMethod": "AllEntities",
+                        "groupByEntities": [],
+                        "groupByAlertDetails": [],
+                        "groupByCustomDetails": []
+                    }
+                },
+                "eventGroupingSettings": {
+                    "aggregationKind": "AlertPerResult"
+                },
+                "alertDetailsOverride": {
+                    "alertDynamicProperties": []
+                },
+                "customDetails": null,
+                "entityMappings": [
+                    {
+                        "entityType": "Account",
+                        "fieldMappings": [
+                            {
+                                "identifier": "FullName",
+                                "columnName": "Caller"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "IP",
+                        "fieldMappings": [
+                            {
+                                "identifier": "Address",
+                                "columnName": "CallerIpAddress"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "AzureResource",
+                        "fieldMappings": [
+                            {
+                                "identifier": "ResourceId",
+                                "columnName": "ResourceId"
+                            }
+                        ]
+                    }
+                ],
+                "sentinelEntitiesMappings": null,
+                "templateVersion": null
+            }
+        }
+    ]
+}

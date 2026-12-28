@@ -1,4 +1,4 @@
-id: f5de79fd-24e8-4606-91ab-a181f8e1679f
+id: cd692f9e-b0b4-4467-8bc2-aa8340d72b12
 name: VMAccess extension write on an Azure VM
 description: |
   Fires when the VMAccess extension is written to a VM. VMAccess is a Microsoft

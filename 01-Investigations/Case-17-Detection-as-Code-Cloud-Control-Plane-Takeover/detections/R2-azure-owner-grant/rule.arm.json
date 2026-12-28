@@ -1,0 +1,100 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "workspace": {
+            "type": "String"
+        }
+    },
+    "resources": [
+        {
+            "id": "[concat(resourceId('Microsoft.OperationalInsights/workspaces/providers', parameters('workspace'), 'Microsoft.SecurityInsights'),'/alertRules/ebb95292-bed4-4ebd-b558-01a91ab6f573')]",
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/ebb95292-bed4-4ebd-b558-01a91ab6f573')]",
+            "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+            "kind": "Scheduled",
+            "apiVersion": "2023-12-01-preview",
+            "properties": {
+                "displayName": "Owner or User Access Administrator granted on Azure",
+                "description": "Fires when Owner or User Access Administrator is assigned and the assignment succeeds.\nUnconstrained grants (no delegation condition) are rated High. Storm-0501 assigned itself Owner across subscriptions before exfiltration and deleting backups.",
+                "severity": "Medium",
+                "enabled": true,
+                "query": "let lookback = 2h;\nlet PrivRoleIds = dynamic([\"8e3af657-a8ff-443c-a75c-2fe8c4bcb635\",   // Owner\n                           \"18d7d88d-d35e-4fb5-a5c3-7773c20a72d9\"]); // User Access Administrator\nlet Approved = _GetWatchlist('ApprovedChanges')\n    | where isnotempty(TargetObjectId)\n    | project ChangeId, PrincipalId=tolower(tostring(TargetObjectId)), Role=tostring(Role),\n              WinStart=todatetime(WindowStartUtc), WinEnd=todatetime(WindowEndUtc);\nlet Requests = AzureActivity\n    | where TimeGenerated > ago(lookback)\n    | where OperationNameValue =~ \"MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE\" and ActivityStatusValue =~ \"Start\"\n    | extend Req = tostring(Properties)\n    | extend RoleId = extract(@\"roleDefinitions/([0-9a-fA-F-]{36})\", 1, Req),\n             PrincipalId = tolower(extract(@\"PrincipalId\\\\?\"\"?:\\\\?\"\"?([0-9a-fA-F-]{36})\", 1, Req)),\n             Constrained = Req has \"GuidNotEquals\"\n    | where RoleId in (PrivRoleIds)\n    | project RequestTime = TimeGenerated, CorrelationId, RoleId, PrincipalId, Constrained, Caller, CallerIpAddress, Scope = _ResourceId;\nAzureActivity\n| where TimeGenerated > ago(lookback)\n| where OperationNameValue =~ \"MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE\" and ActivityStatusValue in~ (\"Success\",\"Succeeded\")\n| project SuccessTime = TimeGenerated, CorrelationId\n| join kind=inner Requests on CorrelationId\n| extend Role = iff(RoleId startswith \"8e3af657\", \"Owner\", \"User Access Administrator\")\n// An unconstrained grant can hand out Owner again: rate it higher.\n| extend Severity = iff(Constrained, \"Medium\", \"High\")\n| join kind=leftouter Approved on PrincipalId, Role\n| extend ApprovedChange = iff(isnotempty(ChangeId) and RequestTime between (WinStart .. WinEnd), ChangeId, \"NONE\")\n| project RequestTime, SuccessTime, Role, PrincipalId, Constrained, Severity, ApprovedChange, Caller, CallerIpAddress, Scope, CorrelationId",
+                "queryFrequency": "PT15M",
+                "queryPeriod": "PT2H",
+                "triggerOperator": "GreaterThan",
+                "triggerThreshold": 0,
+                "suppressionDuration": "PT5H",
+                "suppressionEnabled": false,
+                "startTimeUtc": null,
+                "tactics": [
+                    "PrivilegeEscalation",
+                    "Persistence"
+                ],
+                "techniques": [
+                    "T1098"
+                ],
+                "subTechniques": [
+                    "T1098.003"
+                ],
+                "alertRuleTemplateName": null,
+                "incidentConfiguration": {
+                    "createIncident": true,
+                    "groupingConfiguration": {
+                        "enabled": false,
+                        "reopenClosedIncident": false,
+                        "lookbackDuration": "PT5H",
+                        "matchingMethod": "AllEntities",
+                        "groupByEntities": [],
+                        "groupByAlertDetails": [],
+                        "groupByCustomDetails": []
+                    }
+                },
+                "eventGroupingSettings": {
+                    "aggregationKind": "AlertPerResult"
+                },
+                "alertDetailsOverride": null,
+                "customDetails": null,
+                "entityMappings": [
+                    {
+                        "entityType": "Account",
+                        "fieldMappings": [
+                            {
+                                "identifier": "FullName",
+                                "columnName": "Caller"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "Account",
+                        "fieldMappings": [
+                            {
+                                "identifier": "AadUserId",
+                                "columnName": "PrincipalId"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "IP",
+                        "fieldMappings": [
+                            {
+                                "identifier": "Address",
+                                "columnName": "CallerIpAddress"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "AzureResource",
+                        "fieldMappings": [
+                            {
+                                "identifier": "ResourceId",
+                                "columnName": "Scope"
+                            }
+                        ]
+                    }
+                ],
+                "sentinelEntitiesMappings": null,
+                "templateVersion": null
+            }
+        }
+    ]
+}

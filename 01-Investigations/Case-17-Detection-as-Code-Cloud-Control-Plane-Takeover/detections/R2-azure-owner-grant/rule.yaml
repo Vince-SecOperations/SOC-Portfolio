@@ -1,4 +1,4 @@
-id: aa9527fd-f33a-4219-9f32-932e1917e4bc
+id: ebb95292-bed4-4ebd-b558-01a91ab6f573
 name: Owner or User Access Administrator granted on Azure
 description: |
   Fires when Owner or User Access Administrator is assigned and the assignment succeeds.

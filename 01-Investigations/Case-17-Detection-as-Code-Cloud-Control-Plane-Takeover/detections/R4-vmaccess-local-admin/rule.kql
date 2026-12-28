@@ -10,7 +10,7 @@
 //     single token. A has filter here returns zero rows and looks like a quiet
 //     environment rather than a broken rule.
 AzureActivity
-| where TimeGenerated > ago(1h)
+| where TimeGenerated > ago(2h)
 | where OperationNameValue has "VIRTUALMACHINES/EXTENSIONS/WRITE"
 | where ActivityStatusValue == "Success"
 | extend TargetVM = extract(@"/virtualmachines/([^/]+)", 1, tolower(_ResourceId))
