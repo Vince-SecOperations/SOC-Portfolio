@@ -1,0 +1,94 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "workspace": {
+            "type": "String"
+        }
+    },
+    "resources": [
+        {
+            "id": "[concat(resourceId('Microsoft.OperationalInsights/workspaces/providers', parameters('workspace'), 'Microsoft.SecurityInsights'),'/alertRules/492d8585-d524-4c7e-a043-51594107e47c')]",
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/492d8585-d524-4c7e-a043-51594107e47c')]",
+            "type": "Microsoft.OperationalInsights/workspaces/providers/alertRules",
+            "kind": "Scheduled",
+            "apiVersion": "2023-12-01-preview",
+            "properties": {
+                "displayName": "Privileged Entra role granted or removed",
+                "description": "Fires when a privileged Entra ID role is added to or removed from an identity.\nApprovedChange shows the approved change covering it, or NONE. Seen in Storm-0501 and Storm-2949 intrusions.",
+                "severity": "High",
+                "enabled": true,
+                "query": "let lookback = 2h;\nlet PrivRoles = dynamic([\"Global Administrator\",\"Privileged Role Administrator\",\"User Administrator\",\n    \"Authentication Administrator\",\"Privileged Authentication Administrator\",\n    \"Application Administrator\",\"Cloud Application Administrator\",\"Helpdesk Administrator\"]);\nlet Approved = _GetWatchlist('ApprovedChanges')\n    | project ChangeId, Target=tolower(tostring(TargetUPN)), Role=tostring(Role),\n              WinStart=todatetime(WindowStartUtc), WinEnd=todatetime(WindowEndUtc);\nAuditLogs\n| where TimeGenerated > ago(lookback)\n| where Category == \"RoleManagement\" and OperationName in (\"Add member to role\",\"Remove member from role\")\n| where Result =~ \"success\"\n| mv-expand mp = TargetResources[0].modifiedProperties\n| where tostring(mp.displayName) == \"Role.DisplayName\"\n| extend Role = trim(@'\"', tostring(iff(OperationName startswith \"Add\", mp.newValue, mp.oldValue)))\n| where Role in (PrivRoles)\n| extend Target  = tolower(tostring(TargetResources[0].userPrincipalName)),\n         Actor   = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),\n         ActorIp = tostring(InitiatedBy.user.ipAddress)\n| join kind=leftouter Approved on Target, Role\n| extend ApprovedChange = iff(isnotempty(ChangeId) and TimeGenerated between (WinStart .. WinEnd), ChangeId, \"NONE\")\n| project TimeGenerated, OperationName, Role, Target, Actor, ActorIp, ApprovedChange, CorrelationId",
+                "queryFrequency": "PT15M",
+                "queryPeriod": "PT2H",
+                "triggerOperator": "GreaterThan",
+                "triggerThreshold": 0,
+                "suppressionDuration": "PT5H",
+                "suppressionEnabled": false,
+                "startTimeUtc": null,
+                "tactics": [
+                    "Persistence",
+                    "PrivilegeEscalation"
+                ],
+                "techniques": [
+                    "T1098"
+                ],
+                "subTechniques": [
+                    "T1098.003"
+                ],
+                "alertRuleTemplateName": null,
+                "incidentConfiguration": {
+                    "createIncident": true,
+                    "groupingConfiguration": {
+                        "enabled": false,
+                        "reopenClosedIncident": false,
+                        "lookbackDuration": "PT5H",
+                        "matchingMethod": "AllEntities",
+                        "groupByEntities": [],
+                        "groupByAlertDetails": [],
+                        "groupByCustomDetails": []
+                    }
+                },
+                "eventGroupingSettings": {
+                    "aggregationKind": "AlertPerResult"
+                },
+                "alertDetailsOverride": null,
+                "customDetails": {
+                    "ApprovedChange": "ApprovedChange",
+                    "Role": "Role"
+                },
+                "entityMappings": [
+                    {
+                        "entityType": "Account",
+                        "fieldMappings": [
+                            {
+                                "identifier": "FullName",
+                                "columnName": "Target"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "Account",
+                        "fieldMappings": [
+                            {
+                                "identifier": "FullName",
+                                "columnName": "Actor"
+                            }
+                        ]
+                    },
+                    {
+                        "entityType": "IP",
+                        "fieldMappings": [
+                            {
+                                "identifier": "Address",
+                                "columnName": "Actor"
+                            }
+                        ]
+                    }
+                ],
+                "sentinelEntitiesMappings": null,
+                "templateVersion": null
+            }
+        }
+    ]
+}

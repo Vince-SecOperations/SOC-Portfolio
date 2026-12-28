@@ -10,7 +10,7 @@
 //  3. Authorization.evidence.principalId describes the CALLER's own authorization,
 //     not the grantee. Never use it to identify who received the role.
 let grantLookback = 25h;
-let cmdWindow = 1h;
+let cmdWindow = 2h;
 let grants =
     AzureActivity
     | where TimeGenerated > ago(grantLookback)

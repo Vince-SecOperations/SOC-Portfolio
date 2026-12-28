@@ -1,4 +1,4 @@
-id: 9a12cd3c-e78e-4f51-84e9-11d11453ce48
+id: 492d8585-d524-4c7e-a043-51594107e47c
 name: Privileged Entra role granted or removed
 description: |
   Fires when a privileged Entra ID role is added to or removed from an identity.
