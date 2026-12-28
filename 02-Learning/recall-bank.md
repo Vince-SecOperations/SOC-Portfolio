@@ -178,3 +178,26 @@ Clear a row only after two consecutive correct answers.
 | 27 Dec | 8 Ransomware | SafePay speed: access to encryption often under 24 hours | 28 Dec | 4 Jan |  |
 | 27 Dec | 9 Linux triage | Webshell signature direction: web server process is the PARENT of the shell | 28 Dec | 4 Jan |  |
 | 27 Dec | 11 Custody | Misread a negated stem; knowledge was sound. Logged under exam habits | n/a | n/a | Yes |
+
+## 28 Dec 2026: CHG-2026-004 and AD credential attacks
+
+Scored 9/10.
+
+### Missed
+| Date | Question | The answer | Repeat on |
+|---|---|---|---|
+| 28 Dec | Why does re-running a failed GitHub Actions job still fail after the fix is merged? | A re-run replays the original commit SHA. It cannot see anything merged afterwards. Only a new push that the workflow's path filter matches starts a fresh run. | 29 Dec, 4 Jan |
+
+### Retiring
+`has` vs `contains` answered correctly on first repeat (28 Dec). One more check on 4 Jan, then retire from repeat offenders.
+
+### Banked this session
+- A query period equal to the run frequency gives zero overlap. Events ingested after their window closed are dropped silently, and the rule looks like a quiet environment rather than a broken one. AzureActivity lags 3 to 20 minutes.
+- Sentinel Repositories sync runs one way, repo to Sentinel. A portal edit to a managed rule survives only until the next merge.
+- The rule GUID is the detection's primary key. It makes a deploy an idempotent upsert; mismatched ids create duplicates instead of updating.
+- Windows cannot check out paths containing `< > : " | ? *`, trailing spaces or dots, or reserved device names. Linux and macOS can, so the defect hides until a Windows runner touches the repo.
+- Kerberoasting: 4769 with encryption type 0x17. Count distinct SPNs per account, not ticket volume. MDI 2410.
+- AS-REP roasting: 4768 with 0x17, pre-auth disabled, no domain account needed. MDI 2412.
+- DCSync: 4662 with 1131f6aa or 1131f6ad from a non-DC. MDI 2006.
+- krbtgt reset twice, with a gap of at least the maximum ticket lifetime. AD keeps the previous password, and back-to-back resets cause a domain-wide outage.
+- Credential Access bands as S2 Foothold in SOP-001, so the stage floor is only P3. Tier 0 and the privileged-account modifier are what drive these to P1.
