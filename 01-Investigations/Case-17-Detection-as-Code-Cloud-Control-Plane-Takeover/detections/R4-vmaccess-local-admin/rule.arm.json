@@ -15,7 +15,7 @@
             "apiVersion": "2023-12-01-preview",
             "properties": {
                 "displayName": "VMAccess extension write on an Azure VM",
-                "description": "Fires when the VMAccess extension is written to a VM. VMAccess is a Microsoft extension for recovering access to a VM, and attackers use it to create a local administrator that survives resetting the cloud identity they entered with. The control plane records adding and removing a local account identically, so the log alone does not say which occurred.",
+                "description": "Fires when the VMAccess extension is written to a VM. VMAccess is a Microsoft extension for recovering access to a VM, and attackers use it to create a local administrator that survives resetting the cloud identity they entered with. The control plane records adding and removing a local account identically, so the log alone does not say which occurred. Confirm on the VM or in EDR before escalating.",
                 "severity": "Medium",
                 "enabled": true,
                 "query": "AzureActivity\n| where TimeGenerated > ago(2h)\n| where OperationNameValue has \"VIRTUALMACHINES/EXTENSIONS/WRITE\"\n| where ActivityStatusValue == \"Success\"\n| extend TargetVM = extract(@\"/virtualmachines/([^/]+)\", 1, tolower(_ResourceId))\n| extend ExtensionName = extract(@\"/extensions/([^/]+)\", 1, tolower(_ResourceId))\n| where ExtensionName contains \"vmaccess\"\n| where isnotempty(TargetVM)\n| project TimeGenerated, Caller, CallerIpAddress, TargetVM, ExtensionName,\n          ResourceId = _ResourceId\n| order by TimeGenerated asc",
