@@ -1,4 +1,4 @@
-id: 00000000-0000-0000-0000-0000000000r4  # replace with a new GUID before deployment
+id: f5de79fd-24e8-4606-91ab-a181f8e1679f
 name: VMAccess extension write on an Azure VM
 description: |
   Fires when the VMAccess extension is written to a VM. VMAccess is a Microsoft

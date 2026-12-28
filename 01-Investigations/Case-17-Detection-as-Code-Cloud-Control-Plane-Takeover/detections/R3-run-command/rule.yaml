@@ -1,4 +1,4 @@
-id: 00000000-0000-0000-0000-0000000000r3  # replace with a new GUID before deployment
+id: b87c86c1-5472-442e-bc26-82964bf8f6d2
 name: VM Run Command soon after a role grant on that VM
 description: |
   Fires when a principal runs an Azure VM Run Command (classic runCommand/action or
