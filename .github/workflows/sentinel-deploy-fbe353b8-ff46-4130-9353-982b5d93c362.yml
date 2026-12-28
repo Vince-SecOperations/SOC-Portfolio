@@ -13,7 +13,7 @@ on:
   push:
     branches: [ main ]
     paths:
-    - '**'
+    - '01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/**'
     - '!.github/workflows/**'  # this filter prevents other workflow changes from triggering this workflow
     - '.github/workflows/sentinel-deploy-fbe353b8-ff46-4130-9353-982b5d93c362.yml'
 
@@ -24,7 +24,7 @@ jobs:
       resourceGroupName: 'rg-soc-lab'
       workspaceName: 'logs-soc-lab'
       workspaceId: '0308db7c-135a-4d44-87bd-0f22109e9fae'
-      directory: '${{ github.workspace }}'
+      directory: '${{ github.workspace }}/01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections'
       cloudEnv: 'AzureCloud'
       contentTypes: 'AnalyticsRule'
       branch: 'main'
