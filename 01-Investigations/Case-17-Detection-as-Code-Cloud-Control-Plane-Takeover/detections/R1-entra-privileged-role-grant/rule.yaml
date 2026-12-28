@@ -1,4 +1,4 @@
-id: 00000000-0000-0000-0000-0000000000r1   # replace with a new GUID before deployment
+id: 9a12cd3c-e78e-4f51-84e9-11d11453ce48
 name: Privileged Entra role granted or removed
 description: |
   Fires when a privileged Entra ID role is added to or removed from an identity.
