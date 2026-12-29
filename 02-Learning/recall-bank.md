@@ -201,3 +201,13 @@ Scored 9/10.
 - DCSync: 4662 with 1131f6aa or 1131f6ad from a non-DC. MDI 2006.
 - krbtgt reset twice, with a gap of at least the maximum ticket lifetime. AD keeps the previous password, and back-to-back resets cause a domain-wide outage.
 - Credential Access bands as S2 Foothold in SOP-001, so the stage floor is only P3. Tier 0 and the privileged-account modifier are what drive these to P1.
+
+## 29 Dec 2026: detection scope and the two Run Command APIs
+
+Demonstrated against the 26 Dec telemetry, not published.
+
+- Azure exposes two APIs for the same capability: classic `runCommand/action` and managed `runCommands/write`. A rule filtering only the classic one returned 3 rows over the window; `has_any` on both returned 5. Same data, same attacker, two results.
+- The missed rows produce no error and no warning. A detection that is quietly wrong looks exactly like an environment that is quiet. Same failure shape as `has` vs `contains` and as a zero-overlap query window: three different mistakes, one pattern.
+- Platforms add API paths and detections get no changelog. Rules rot without anyone touching them.
+- Rule: anchor on the attacker's objective, not the method. Methods multiply, objectives do not. "Run code on a VM with no inbound network path" survives Microsoft shipping a third API; "runCommand/action" does not.
+- R3 as deployed already covers both. The naive version was never shipped; it was written to show the gap.
