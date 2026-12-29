@@ -1,6 +1,6 @@
 FileName, CommitSha
+01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/R2-azure-owner-grant/rule.arm.json,7091a1dddc6a6b0b32342abdcfa58bdba7e5679a
+01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/R1-entra-privileged-role-grant/rule.arm.json,234d7552c888121aa63383837eaaac5fe59932e0
 01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/R3-run-command/rule.arm.json,0a80bbb0a36156d908623879256988ae55fca4b6
 01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/R4-vmaccess-local-admin/rule.arm.json,3206b92b5b20eae8a374153297e983e5b60e1e2f
-01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/R1-entra-privileged-role-grant/rule.arm.json,234d7552c888121aa63383837eaaac5fe59932e0
-01-Investigations/Case-17-Detection-as-Code-Cloud-Control-Plane-Takeover/detections/R2-azure-owner-grant/rule.arm.json,7091a1dddc6a6b0b32342abdcfa58bdba7e5679a
 
