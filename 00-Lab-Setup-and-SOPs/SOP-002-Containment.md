@@ -4,15 +4,16 @@
 |---|---|
 | **SOP ID** | SOP-002 |
 | **Title** | Containment: Decision, Authority, Execution, Verification and Reconciliation |
-| **Version** | 1.4 |
+| **Version** | 1.5 |
 | **Status** | Active |
 | **Owner** | Vince-SecOperations |
-| **Effective date** | 2026-12-11 |
-| **Next review** | 2027-06-11 |
+| **Effective date** | 2026-12-30 |
+| **Next review** | 2027-06-30 |
 | **Primary platform** | Microsoft Defender XDR (unified portal, with Microsoft Sentinel and Microsoft Entra ID) |
 | **Environments** | On-premises, hybrid (AD + Entra ID), cloud SaaS and cloud workloads |
 | **Preceded by** | [SOP-001: Alert and Incident Triage](SOP-001-Alert-and-Incident-Triage.md) |
 | **Followed by** | [SOP-003: Eradication, Remediation and Recovery](SOP-003-Eradication-Remediation-and-Recovery.md) |
+| **Governing policy** | [POL-IR-001 Incident Response Policy](https://github.com/Vince-SecOperations/secops-governance/blob/main/06-incident-response-policy.md) (secops-governance): the source of containment and eradication authority (§7.4) |
 | **Platform applicability** | Any SIEM/XDR platform; Microsoft-specific controls are mapped in Sections 8–11 |
 
 ---
@@ -37,6 +38,8 @@ The central rule is: **containment is a sequencing decision, not a substitute fo
 
 A reversible action may be taken before SOP-001 has finalised F1 when the activity is **live** (the SOP-001 §8.6 parallel-containment trigger). Historic S3/S4 activity with an open access path is scoped first and contained **no later than the SOP-001 timebox**. In every case the analyst must still complete the SOP-001 verdict and record it in the incident.
 
+**Where the authority comes from.** Containment and eradication are authorised by the Incident Response Policy, not by change management. A declared incident, or an entry trigger in §5, is the authority to act within the matrix in §7: no change record is raised beforehand and none is waited for. Remediation, hardening and recovery change how the environment is configured, so they are change work and follow the change management procedure. §7.4 defines the boundary and how it maps to ITIL change types.
+
 Scenario-specific procedures (for example, phishing, business email compromise, ransomware, OAuth compromise, stolen cloud credentials and web-shell activity) belong in runbooks. Those runbooks must operate within this SOP's decision, authority, evidence and verification controls.
 
 ## 2. Scope
@@ -44,7 +47,7 @@ Scenario-specific procedures (for example, phishing, business email compromise, 
 - **In scope:** deciding whether and when to contain; authorisation and technical corroboration tracks; rapid scoping; short- and long-term containment; identity, cloud application, endpoint, email, network and workload actions; approval and execution authority; evidence preservation; validation of automated actions; verification; and reconciliation.
 - **Entry:** every confirmed true positive, every suspected true positive escalated under SOP-001, every live activity meeting the parallel-containment trigger in SOP-001 §8.6, and every historic S3/S4 case with an open access path. An automated containment action also enters this SOP for analyst validation.
 - **Out of scope:** full forensic reconstruction, removal of persistence that does not provide an active access path, definitive root-cause remediation, rebuilding systems and restoring normal service. These are handed to SOP-003 after containment is stable.
-- **Boundary:** remove, disable or revoke an access-enabling mechanism when it is necessary to stop an active route. Preserve evidence first where time permits. Broader persistence eradication and permanent configuration changes remain with SOP-003.
+- **Boundary:** remove, disable or revoke an access-enabling mechanism when it is necessary to stop an active route. Preserve evidence first where time permits. Broader persistence eradication remains with SOP-003. Permanent configuration changes (remediation, hardening and recovery) are change work under §7.4, not incident work.
 
 ## 3. Framework alignment
 
@@ -78,7 +81,9 @@ Reference model: NIST SP 800-61 Rev. 3 (April 2025), which aligns incident respo
 | **Authorisation check** | Track A: verification with the accountable application/data owner and, where relevant, the affected user or change owner that the activity was expected and approved. |
 | **Technical corroboration** | Track B: independent evidence that the activity occurred, its result, its origin and whether it is consistent with malicious control. |
 | **Reversible action** | An action whose operational effect can generally be rolled back (for example, release device isolation or re-enable an account). Some consequences, such as revoked sessions, forced reauthentication or deleted state, cannot be reversed exactly. |
-| **Pre-approved action** | An action permitted by this SOP's authority matrix and the organisation's incident response plan or client rules of engagement. |
+| **Pre-approved action** | An action marked ✅, 🔔 or 🟡 in the authority matrix (§7), authorised in advance by the Incident Response Policy or the client rules of engagement. Functionally an ITIL standard change: lower risk than inaction, repeatable, documented here and approved in advance, so it needs no change record at the time it is executed (§7.4). |
+| **Emergency change** | A change approved through the compressed emergency route because waiting for normal approval carries more risk than the change itself. A 🔴 containment action is executed as an emergency change: the incident commander and asset owner approvals in §7 are the emergency approval, and the change record is completed afterwards (§7.4). |
+| **Incident work / change work** | The boundary test in §7.4: cutting the attacker's access or removing what the attacker added is incident work; changing how the organisation's own environment is configured is change work, even when an incident prompted it. |
 | **Blast radius** | The operational and business impact created by the containment action itself, including the systems, users, services and dependencies it affects. It is not the attacker's spread; that is the *scope of compromise* (SOP-001 §3). |
 | **Asset tier** | The business criticality classification defined by SOP-001 §8.1 (Tier 0 identity/control plane through Tier 3 non-production). |
 | **Scope** | The known identities, devices, applications, resources, indicators, access paths and time period involved in the incident. Scope is updated as pivots discover new entities. |
@@ -231,7 +236,7 @@ For device entities, pivot the device ID/name and process/hash/IP across `Device
 
 For scope-first incidents, prepare the containment actions for every identified path and execute them back-to-back in one short, controlled window. For contain-now incidents, the initial urgent action is taken first; prepare and execute the remaining actions as soon as possible. The objective is to minimise the interval in which an attacker can switch from a blocked path to an unblocked one. Do not claim that distributed cloud controls become effective at exactly the same instant; verify their actual state and propagation.
 
-1. **Prepare the action bundle:** list each action, target entity, executing team, required privilege, approval, expected impact, verification method and fallback. Obtain approvals before the window opens wherever the situation allows.
+1. **Prepare the action bundle:** list each action, target entity, executing team, required privilege, approval, expected impact, verification method and fallback. Obtain approvals before the window opens wherever the situation allows; for a 🔴 action in a scope-first case, that means raising the emergency change during scoping so it is approved before execution (§7.4).
 2. **Preflight technical authority:** check the operator's actual role, scope, device-group access, provider permissions and API rights for each operation. Do not discover missing privileges halfway through the window.
 3. **Compromised identity sequence:**
    - where account disablement is approved and appropriate, disable or block new sign-in first to close the account's new-authentication path;
@@ -305,7 +310,7 @@ Select the **lowest-impact set of actions that closes every path identified in C
 
 1. **Standard workstations:** move directly to the narrowest effective endpoint isolation option (normally selective isolation where the required exclusions are preconfigured, or full isolation when the threat requires it). Affected users should be moved to a clean loaner under SOP-003. Apply the L1 notification rule in §7.1; do not wait for routine business scheduling when the workstation is actively compromised.
 2. **Production servers:** do not assume endpoint isolation is operationally safe. Assess dependencies and use rung 5 or 6 where the service can be drained or failed over. The SOC requests the action; IT operations executes the drain/failover under the emergency change process.
-3. **Active-harm override:** an immediate full isolation of a Tier 1 production asset may be authorised by the IR lead only where this authority is explicitly pre-approved in the organisation's incident response plan. Notify the business owner immediately afterwards. This is not a general waiver of §7.
+3. **Active-harm override:** an immediate full isolation of a Tier 1 production asset may be authorised by the IR lead only where this authority is explicitly pre-approved in the Incident Response Policy, and it is executed as an emergency change (§7.4). Notify the business owner immediately afterwards. This is not a general waiver of §7.
 4. **Tier 0:** domain controllers, identity infrastructure and control-plane systems require the Tier 0 approval route. A generic endpoint isolation action can disrupt authentication or dependent systems; use the dedicated identity-infrastructure incident procedure.
 5. **Defender isolation exclusions:** configure and test selective-isolation exclusions before an incident. Full isolation does not apply selective exclusions. If isolation exclusion rules change, those changes affect new isolation requests; to apply updated rules to an already isolated device, release and re-isolate it. Do not improvise global exclusions during an incident.
 6. **Global versus per-asset rules:** use global selective-isolation exclusions only for genuinely common management/security flows. Put server-specific business dependencies in the per-asset network control owned by the network/cloud team.
@@ -369,6 +374,40 @@ The matrix is the lab's operating authority baseline. An organisation must adapt
 5. **Authority is also technical.** Preflight the exact Microsoft Entra, Defender, AD, cloud-provider or SaaS permission required for the target and operation. A role that can manage ordinary users may not be able to perform the same sensitive action against a privileged user. Use the current role/permission reference and least privilege; do not assume a portal button will be available to the operator.
 6. **Mass action threshold:** the table's threshold must be defined in the organisation's response plan. The lab default is more than 10 users or devices; a client may set a lower threshold. Never use a single-device approval to justify a broad action.
 7. **No authority by implication:** an IR lead's urgency instruction does not override a client contract, a legal hold, a regulated-service obligation or a required business-owner approval unless the incident response plan explicitly grants that emergency authority.
+
+### 7.4 Containment and change management: incident authority, not change approval
+
+Containment, eradication and reconciliation are authorised by the Incident Response Policy (POL-IR-001). They are not submitted for change advisory approval and do not wait for a change window. There are two reasons. An acknowledgement target measured in minutes cannot survive an approval queue. And the risk being managed is the attacker's activity, not the change: waiting for approval while an attacker holds access transfers that risk to the organisation without reducing it. Change management takes over at the point where the work stops removing the attacker and starts changing the organisation's environment.
+
+**The boundary test:** cutting the attacker's access, or removing what the attacker added, is incident work. Changing how the organisation's own environment is configured is change work, even when an incident prompted it.
+
+| Work | Examples | Authorised by | Record |
+|---|---|---|---|
+| **Containment within the matrix** (✅ 🔔 🟡) | Revoke sessions; isolate a workstation; block an exact indicator; remove an attacker-added role assignment, authentication method or OAuth grant; disable a compromised standard account | Incident Response Policy and the §7 matrix | Incident record (§14). No change record |
+| **Containment marked 🔴, or beyond the matrix** | Isolate a Tier 1 production server; disable a privileged or service account; block broad IP ranges or shared infrastructure; disable an authentication method tenant-wide; take a service offline | Emergency change: the incident commander and asset owner approvals in §7 | Incident record, plus an emergency change record completed within 2 business days |
+| **Eradication of attacker-created mechanisms** (SOP-003) | Remove attacker persistence, tooling and attacker-created accounts, including a local administrator provisioned through a VM extension; reset compromised credentials | Incident Response Policy | Incident record. Tier 0 actions with environment-wide effect (for example, a double krbtgt reset) go through the Tier 0 route as an emergency change |
+| **Reconciliation** (§8.4) | Release precautionary isolation; re-enable an account once authorisation is confirmed | Incident Response Policy and the §8.4 approvals | Incident record |
+| **Long-term containment retained after closure** | A temporary NSG restriction, disabled app sign-in or block policy kept "for now" | Change management | Converted to a normal change within 5 business days of incident closure, or removed |
+| **Remediation and hardening** | Enforce phishing-resistant MFA for administrators; new or changed Conditional Access policy; logging and diagnostic settings; detection rule changes; Azure Policy restricting VM extensions | Change management | Normal or standard change, raised from the case or post-incident review follow-ups |
+| **Recovery** | Rebuild or restore a system; return a service to production; restore data | Change management, against the SOP-003 recovery criteria | Normal or emergency change, depending on business urgency |
+
+**ITIL mapping.** The pre-authorised rows of the §7 matrix are this SOC's standard-change catalogue: each action is lower risk than not acting, repeatable, documented in this SOP and approved in advance by policy, so no per-instance approval is needed. 🟡 actions stay pre-authorised but need an incident-internal approval (L2/L3 or IR lead), recorded in the incident rather than in the change register. 🔴 actions are not standard changes: they are emergency changes, approved in real time by the incident commander and the asset owner. Adding an action to the catalogue, or lowering the approval it needs, is a revision of this SOP made outside an incident, never during one.
+
+**Liveness sets when approval happens, not whether it exists.**
+
+| SOP-001 handover | Containment mode (§5.1) | Approval for 🔴 actions |
+|---|---|---|
+| **Live, access path open** | Contain now (Trigger C) | Emergency approval given at execution, verbally or in the out-of-band incident channel, and recorded in the incident at the time. Change record completed afterwards |
+| **Historic, access path open** | Scope first; coordinated window by the timebox | Emergency change raised during scoping, so approval is in hand before the window opens (§5.7). Approval precedes execution |
+| **Access path proven closed** | No containment required | None for containment. Remediation and hardening follow as normal changes |
+
+**Rules**
+
+1. Every action taken without a change record is recorded in the incident with its UTC time, operator, target, authority basis (matrix entry, incident approval or emergency change reference) and result. The incident record is the audit trail; an action that cannot be shown there is treated as unauthorised.
+2. The post-incident review lists every such action and confirms it sat inside the matrix. An action outside the matrix without an emergency change is a deviation and is entered in the exception register.
+3. Hardening and remediation identified during an incident are not done under incident authority "while we are in there". They are raised as change follow-ups (§14, CHANGE HANDOFF) and scheduled under the change management procedure.
+4. A temporary control does not quietly become permanent: anything retained at closure becomes a change or is removed.
+5. A change freeze does not apply to containment within the matrix. Emergency changes raised under the Incident Response Policy may proceed during a freeze with incident commander approval.
 
 ---
 
@@ -640,6 +679,11 @@ LADDER:
   Approver(s): <name/role or pre-approved authority>
   Execution owner(s): <...>
 
+AUTHORITY AND CHANGE (§7.4):
+  Authority basis per action: <IR Policy pre-authorised (matrix entry) | incident approval (L2/L3/IR lead) | emergency change <ref>>
+  Emergency change: <ref — raised UTC — approved UTC by <roles> — record completed UTC | N/A>
+  Actions outside the matrix without an emergency change: <none | list — deviation entered in exception register <ref>>
+
 COORDINATED WINDOW:
   Start UTC: <...>
   End UTC: <...>
@@ -680,7 +724,11 @@ RECONCILIATION:
   Evidence / approval / restored state: <...>
   Non-reversible consequences (for example, forced reauthentication): <...>
 
-METHOD: SOP-002 v1.4 (with SOP-001 v1.2)
+CHANGE HANDOFF (remediation, hardening, recovery):
+  <follow-up> — change <ref> — <raised | pending> — owner <...>
+  Temporary controls retained at closure: <none | control — converted to change <ref> | removal date>
+
+METHOD: SOP-002 v1.5 (with SOP-001 v1.3)
 ```
 
 ## 15. References
@@ -690,6 +738,7 @@ METHOD: SOP-002 v1.4 (with SOP-001 v1.2)
 - [NIST Cybersecurity Framework 2.0](https://doi.org/10.6028/NIST.CSWP.29) — Respond function, including incident analysis, mitigation, communication and recovery.
 - [NIST SP 800-61 Rev. 3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management](https://csrc.nist.gov/pubs/sp/800/61/r3/final) — published April 2025; supersedes SP 800-61 Rev. 2.
 - [MITRE ATT&CK](https://attack.mitre.org) — adversary tactics and techniques used to understand incident activity and stage.
+- ITIL 4 Change Enablement practice — standard, normal and emergency change types used in §7.4.
 
 ### Microsoft identity, audit and access controls
 
@@ -714,6 +763,8 @@ METHOD: SOP-002 v1.4 (with SOP-001 v1.2)
 
 - [SOP-001: Alert and Incident Triage](SOP-001-Alert-and-Incident-Triage.md) — verdict, corroboration, stage, prioritisation, timebox and parallel-containment trigger.
 - [SOP-003: Eradication, Remediation and Recovery](SOP-003-Eradication-Remediation-and-Recovery.md) — eradication, service restoration and recovery criteria.
+- [POL-IR-001 Incident Response Policy](https://github.com/Vince-SecOperations/secops-governance/blob/main/06-incident-response-policy.md) — source of containment and eradication authority; boundary with change management.
+- [Change management procedure](https://github.com/Vince-SecOperations/secops-governance/blob/main/03-change-management-procedure.md) — normal, standard and emergency changes; remediation, hardening and recovery.
 
 ---
 
@@ -726,3 +777,4 @@ METHOD: SOP-002 v1.4 (with SOP-001 v1.2)
 | 1.2 | 2026-11-27 | Vince-SecOperations | From CASE-15 lessons: added contain-now vs scope-first, rapid scoping, coordinated containment window, persistence checks, privileged-identity authority, hybrid/cloud identity controls, evidence export, identity verification and expanded case record. |
 | 1.3 | 2026-12-11 | Vince-SecOperations | Consolidated the 1.2 operational controls with the 2026-12-11 two-track authorisation/corroboration model, earliest-trigger logic, stage-driven owner-response posture, reversible-first parallel containment, verification and reconciliation. Aligned the S4/Ongoing timing explicitly with SOP-001 §8.6; clarified that owner silence alone does not prove malicious activity; expanded cloud application/OAuth and workload paths; corrected token/session verification to account for application behaviour and Continuous Access Evaluation; made log-retention and RBAC checks configuration-dependent; expanded evidence, automation and case-record requirements. |
 | 1.4 | 2026-12-11 | Vince-SecOperations | Aligned with SOP-001 v1.2. Containment before the verdict is now keyed on **liveness**, not stage: Trigger C fires on live activity visible in the alert's own evidence; historic activity at any stage, including completed S4 exfiltration, is scoped first. Added Trigger E (deadline with an open access path for historic S3/S4), the "no containment required" mode for a proven-closed access path, and the split of C1 into C1a (live?) and C1b (access path open?). Split S4 into live and historic in §5.4. Track A starts at intake with a records check, an insider caveat, and the rule that silence is not evidence but a missing required record is. Clarified that blast radius means the impact of the containment action. Added the DPO / legal / privacy row and data-exposure awareness time (§12, §14). Expanded the handover contract and case record. Rewrote the §6.1 flow. |
+| 1.5 | 2026-12-30 | Vince-SecOperations | Separated incident authority from change management. Added §7.4: containment, eradication and reconciliation are authorised by the Incident Response Policy (POL-IR-001), not by change approval; remediation, hardening, recovery and temporary controls retained after closure are change work. Mapped the §7 matrix to ITIL change types (pre-authorised rows as the standard-change catalogue, 🔴 actions as emergency changes) and tied approval timing to liveness. Added the governing-policy header row, the Emergency change and Incident work / change work definitions, the AUTHORITY AND CHANGE and CHANGE HANDOFF blocks in §14, and the policy and change procedure references. Method line updated to SOP-001 v1.3. |
